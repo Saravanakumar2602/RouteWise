@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../models/destination.dart';
+import '../models/location.dart';
 import '../utils/constants.dart';
 
 class RouteMapPainter extends CustomPainter {
-  final Destination home;
-  final List<Destination> route;
+  final Location home;
+  final List<Location> route;
   final bool isDark;
 
   RouteMapPainter({
@@ -52,10 +52,8 @@ class RouteMapPainter extends CustomPainter {
     final double activeLonSpan = maxLon - minLon;
 
     // 3. Map Coordinates to Screen X/Y Offset
-    Offset getOffset(Destination dest) {
-      // Longitude maps to X (left to right)
+    Offset getOffset(Location dest) {
       final double x = ((dest.longitude - minLon) / activeLonSpan) * size.width;
-      // Latitude maps to Y (top to bottom - in screen space, 0 is top, so we invert it)
       final double y = size.height - (((dest.latitude - minLat) / activeLatSpan) * size.height);
       return Offset(x, y);
     }
@@ -95,13 +93,13 @@ class RouteMapPainter extends CustomPainter {
     for (int i = 0; i < allNodes.length; i++) {
       final node = allNodes[i];
       final offset = getOffset(node);
-      final isHomeNode = node.isHome;
+      final bool isHomeNode = i == 0;
 
-      // Outer Glow
+      final bool isVisited = node.visited;
       final glowPaint = Paint()
         ..color = (isHomeNode
                 ? AppColors.homeMarker
-                : (node.isVisited ? AppColors.visited : AppColors.primary))
+                : (isVisited ? AppColors.visited : AppColors.primary))
             .withOpacity(0.3)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
       canvas.drawCircle(offset, 14.0, glowPaint);
@@ -110,7 +108,7 @@ class RouteMapPainter extends CustomPainter {
       final fillPaint = Paint()
         ..color = isHomeNode
             ? AppColors.homeMarker
-            : (node.isVisited ? AppColors.visited : AppColors.primary)
+            : (isVisited ? AppColors.visited : AppColors.primary)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(offset, 9.0, fillPaint);
 

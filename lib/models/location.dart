@@ -1,35 +1,31 @@
-class Destination {
+class Location {
   final String id;
   final String name;
   final double latitude;
   final double longitude;
-  final bool isHome;
-  final bool isVisited;
+  final bool visited;
 
-  const Destination({
+  const Location({
     required this.id,
     required this.name,
     required this.latitude,
     required this.longitude,
-    this.isHome = false,
-    this.isVisited = false,
+    this.visited = false,
   });
 
-  Destination copyWith({
+  Location copyWith({
     String? id,
     String? name,
     double? latitude,
     double? longitude,
-    bool? isHome,
-    bool? isVisited,
+    bool? visited,
   }) {
-    return Destination(
+    return Location(
       id: id ?? this.id,
       name: name ?? this.name,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
-      isHome: isHome ?? this.isHome,
-      isVisited: isVisited ?? this.isVisited,
+      visited: visited ?? this.visited,
     );
   }
 
@@ -39,32 +35,29 @@ class Destination {
       'name': name,
       'latitude': latitude,
       'longitude': longitude,
-      'isHome': isHome,
-      'isVisited': isVisited,
+      'visited': visited,
     };
   }
 
-  factory Destination.fromMap(Map<String, dynamic> map) {
-    return Destination(
+  factory Location.fromMap(Map<String, dynamic> map) {
+    return Location(
       id: map['id'] as String,
       name: map['name'] as String,
       latitude: map['latitude'] as double,
       longitude: map['longitude'] as double,
-      isHome: map['isHome'] as bool? ?? false,
-      isVisited: map['isVisited'] as bool? ?? false,
+      visited: map['visited'] as bool? ?? false,
     );
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is Destination &&
+    return other is Location &&
         other.id == id &&
         other.name == name &&
         other.latitude == latitude &&
         other.longitude == longitude &&
-        other.isHome == isHome &&
-        other.isVisited == isVisited;
+        other.visited == visited;
   }
 
   @override
@@ -73,7 +66,6 @@ class Destination {
         name.hashCode ^
         latitude.hashCode ^
         longitude.hashCode ^
-        isHome.hashCode ^
-        isVisited.hashCode;
+        visited.hashCode;
   }
 }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/destination.dart';
+import '../models/location.dart';
 import '../services/route_provider.dart';
-import '../widgets/destination_card.dart';
+import '../widgets/location_card.dart';
 import '../widgets/route_timeline.dart';
-import '../widgets/add_destination_dialog.dart';
+import '../widgets/add_location_dialog.dart';
 import '../widgets/route_map_painter.dart';
 import '../utils/constants.dart';
 
@@ -31,10 +31,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  Future<void> _showAddDestinationDialog(BuildContext context, {bool isSettingHome = false}) async {
-    final result = await showDialog<Destination>(
+  Future<void> _showAddLocationDialog(BuildContext context, {bool isSettingHome = false}) async {
+    final result = await showDialog<Location>(
       context: context,
-      builder: (context) => AddDestinationDialog(isSettingHome: isSettingHome),
+      builder: (context) => AddLocationDialog(isSettingHome: isSettingHome),
     );
 
     if (result != null && mounted) {
@@ -43,15 +43,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         provider.updateHome(result);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Home base updated successfully!'),
+            content: Text('Home location updated successfully!'),
             behavior: SnackBarBehavior.floating,
           ),
         );
       } else {
-        provider.addDestination(result);
+        provider.addStop(result);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('"${result.name}" added to stops.'),
+            content: Text('"${result.name}" added to route stops.'),
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
               label: 'Optimize',
@@ -97,18 +97,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           PopupMenuButton<String>(
             onSelected: (value) {
               final provider = Provider.of<RouteProvider>(context, listen: false);
-              if (value == 'demo') {
-                provider.loadDemoData();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Demo location route loaded! Click Optimize to calculate paths.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              } else if (value == 'clear') {
-                provider.clearRoute();
+              if (value == 'clear') {
+                provider.clearStops();
               } else if (value == 'home') {
-                _showAddDestinationDialog(context, isSettingHome: true);
+                _showAddLocationDialog(context, isSettingHome: true);
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
@@ -118,17 +110,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   children: [
                     Icon(Icons.home_outlined, size: 20),
                     SizedBox(width: 8),
-                    Text('Set Home Base'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem<String>(
-                value: 'demo',
-                child: Row(
-                  children: [
-                    Icon(Icons.rocket_launch_outlined, size: 20),
-                    SizedBox(width: 8),
-                    Text('Load Demo Route'),
+                    Text('Edit Home Location'),
                   ],
                 ),
               ),
@@ -208,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             ),
                             icon: const Icon(Icons.edit, size: 14, color: AppColors.primary),
                             label: const Text('Change', style: TextStyle(fontSize: 12, color: AppColors.primary)),
-                            onPressed: () => _showAddDestinationDialog(context, isSettingHome: true),
+                            onPressed: () => _showAddLocationDialog(context, isSettingHome: true),
                           ),
                         ],
                       ),
@@ -362,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddDestinationDialog(context),
+        onPressed: () => _showAddLocationDialog(context),
         tooltip: 'Add Stop',
         child: const Icon(Icons.add_location_alt),
       ),
@@ -421,8 +403,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildMapTab(
     BuildContext context,
-    Destination home,
-    List<Destination> activeRoute,
+    Location home,
+    List<Location> activeRoute,
     bool isDark,
   ) {
     return Padding(
@@ -531,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildStopsTab(
     BuildContext context,
-    List<Destination> activeRoute,
+    List<Location> activeRoute,
     RouteProvider provider,
   ) {
     if (activeRoute.isEmpty) {
@@ -579,7 +561,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Drag and drop stops to manually reorder, or click Optimize above.',
+                  'Drag and drop stops to reorder, or click Optimize above.',
                   style: TextStyle(fontSize: 11, color: Colors.grey, fontStyle: FontStyle.italic),
                 ),
               ),
@@ -587,24 +569,24 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
         itemBuilder: (context, index) {
-          final destination = activeRoute[index];
-          return DestinationCard(
-            cardKey: ValueKey(destination.id),
-            destination: destination,
-            index: index + 1,
-            onDelete: () => provider.removeDestination(destination.id),
-            onToggleVisited: () => provider.toggleVisited(destination.id),
+          final location = activeRoute[index];
+          return LocationCard(
+            cardKey: ValueKey(location.id),
+            location: location,
+            index: index,
+            onDelete: () => provider.removeStop(location.id),
+            onToggleVisited: () => provider.toggleVisited(location.id),
           );
         },
-        onReorder: (oldIndex, newIndex) => provider.reorderDestinations(oldIndex, newIndex),
+        onReorder: (oldIndex, newIndex) => provider.reorderStops(oldIndex, newIndex),
       ),
     );
   }
 
   Widget _buildTimelineTab(
     BuildContext context,
-    Destination home,
-    List<Destination> activeRoute,
+    Location home,
+    List<Location> activeRoute,
   ) {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.sm),

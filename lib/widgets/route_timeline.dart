@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import '../models/destination.dart';
+import '../models/location.dart';
 import '../services/route_optimizer.dart';
 import '../utils/constants.dart';
 
 class RouteTimeline extends StatelessWidget {
-  final Destination home;
-  final List<Destination> optimizedRoute;
+  final Location home;
+  final List<Location> optimizedRoute;
 
   const RouteTimeline({
     required this.home,
@@ -49,7 +49,7 @@ class RouteTimeline extends StatelessWidget {
     }
 
     // Build the list of nodes: Home -> Stop 1 -> ... -> Stop N -> Home
-    final List<Destination> fullTimeline = [home, ...optimizedRoute, home];
+    final List<Location> fullTimeline = [home, ...optimizedRoute, home];
 
     return ListView.builder(
       shrinkWrap: true,
@@ -105,7 +105,7 @@ class RouteTimeline extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: isHomeNode
                               ? AppColors.homeMarker
-                              : (node.isVisited ? AppColors.visited : AppColors.primary),
+                              : (node.visited ? AppColors.visited : AppColors.primary),
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: Colors.white,
@@ -125,7 +125,7 @@ class RouteTimeline extends StatelessWidget {
                                 ? Icons.play_arrow_rounded
                                 : isEnd
                                     ? Icons.flag_rounded
-                                    : node.isVisited
+                                    : node.visited
                                         ? Icons.check
                                         : null,
                             color: Colors.white,
@@ -136,7 +136,7 @@ class RouteTimeline extends StatelessWidget {
                     ),
                     
                     // Route index overlay for normal stops
-                    if (!isHomeNode && !node.isVisited)
+                    if (!isHomeNode && !node.visited)
                       Positioned(
                         top: 4,
                         child: SizedBox(
@@ -216,12 +216,12 @@ class RouteTimeline extends StatelessWidget {
                         Text(
                           isStart
                               ? 'Starting home base location'
-                              : node.isVisited
+                              : node.visited
                                   ? 'Visited stop'
                                   : 'Pending visit',
                           style: TextStyle(
                             fontSize: 12,
-                            color: node.isVisited
+                            color: node.visited
                                 ? AppColors.visited
                                 : Colors.grey[500],
                             fontStyle: FontStyle.italic,

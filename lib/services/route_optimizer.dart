@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import '../models/destination.dart';
+import '../models/location.dart';
 
 class RouteOptimizer {
   /// Calculates the distance in kilometers between two coordinates using the Haversine formula.
@@ -25,23 +25,22 @@ class RouteOptimizer {
 
   /// Calculates the total distance of a route starting at home, passing through all destinations
   /// in the given list, and returning to home.
-  static double calculateRouteDistance(Destination home, List<Destination> route) {
+  static double calculateRouteDistance(Location home, List<Location> route) {
     if (route.isEmpty) return 0.0;
     
     double totalDistance = 0.0;
-    Destination current = home;
+    Location current = home;
 
-    for (final destination in route) {
+    for (final stop in route) {
       totalDistance += calculateDistance(
         current.latitude,
         current.longitude,
-        destination.latitude,
-        destination.longitude,
+        stop.latitude,
+        stop.longitude,
       );
-      current = destination;
+      current = stop;
     }
 
-    // Return to home
     totalDistance += calculateDistance(
       current.latitude,
       current.longitude,
@@ -55,26 +54,24 @@ class RouteOptimizer {
   /// Optimizes a list of destinations starting from home and returning to home.
   /// Uses an exact brute-force algorithm for 8 or fewer destinations to find the global optimum,
   /// and falls back to a Nearest Neighbor heuristic for larger sets to ensure speed.
-  static List<Destination> optimize(Destination home, List<Destination> destinations) {
+  static List<Location> optimize(Location home, List<Location> destinations) {
     if (destinations.isEmpty) return [];
     
-    // For small sets (<= 8), run exact search for the absolute shortest path.
     if (destinations.length <= 8) {
       return _optimizeBruteForce(home, destinations);
     }
     
-    // For larger sets, run Nearest Neighbor heuristic (fast and decent).
     return _optimizeNearestNeighbor(home, destinations);
   }
 
   /// Nearest Neighbor heuristic: O(N^2)
-  static List<Destination> _optimizeNearestNeighbor(Destination home, List<Destination> destinations) {
-    final List<Destination> unvisited = List.from(destinations);
-    final List<Destination> optimizedRoute = [];
-    Destination current = home;
+  static List<Location> _optimizeNearestNeighbor(Location home, List<Location> destinations) {
+    final List<Location> unvisited = List.from(destinations);
+    final List<Location> optimizedRoute = [];
+    Location current = home;
 
     while (unvisited.isNotEmpty) {
-      Destination nearest = unvisited.first;
+      Location nearest = unvisited.first;
       double minDistance = double.infinity;
       int nearestIndex = 0;
 
@@ -101,12 +98,11 @@ class RouteOptimizer {
   }
 
   /// Exact Brute Force: generates permutations of destinations to find the absolute minimum distance.
-  static List<Destination> _optimizeBruteForce(Destination home, List<Destination> destinations) {
+  static List<Location> _optimizeBruteForce(Location home, List<Location> destinations) {
     double bestDistance = double.infinity;
-    List<Destination> bestRoute = [];
+    List<Location> bestRoute = [];
 
-    // Helper to generate permutations recursively
-    void permute(List<Destination> currentRoute, List<Destination> remaining) {
+    void permute(List<Location> currentRoute, List<Location> remaining) {
       if (remaining.isEmpty) {
         final currentDistance = calculateRouteDistance(home, currentRoute);
         if (currentDistance < bestDistance) {
@@ -118,10 +114,9 @@ class RouteOptimizer {
 
       for (int i = 0; i < remaining.length; i++) {
         final next = remaining[i];
-        final newRoute = List<Destination>.from(currentRoute)..add(next);
-        final newRemaining = List<Destination>.from(remaining)..removeAt(i);
+        final newRoute = List<Location>.from(currentRoute)..add(next);
+        final newRemaining = List<Location>.from(remaining)..removeAt(i);
         
-        // Pruning: if current sub-route is already longer than the best complete route, stop search
         final partialDistance = calculateRouteDistance(home, newRoute);
         if (partialDistance < bestDistance) {
           permute(newRoute, newRemaining);

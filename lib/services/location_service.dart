@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
-import '../models/destination.dart';
+import '../models/location.dart';
 
 class LocationService {
   // Default starting point (San Francisco, CA)
@@ -67,7 +67,7 @@ class LocationService {
   /// Geocodes an address string into lat/long coordinates.
   /// Includes a smart mock fallback system that generates consistent and realistic coordinates
   /// close to the Home base, making the optimization visualizer look excellent and logical.
-  static Future<Destination> geocodeAddress(String address, {bool isHome = false}) async {
+  static Future<Location> geocodeAddress(String address, {bool isHome = false}) async {
     // Wait briefly to simulate API request latency
     await Future<void>.delayed(const Duration(milliseconds: 400));
     
@@ -80,12 +80,11 @@ class LocationService {
       final double? lat = double.tryParse(parts[0].trim());
       final double? lon = double.tryParse(parts[1].trim());
       if (lat != null && lon != null) {
-        return Destination(
+        return Location(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           name: address,
           latitude: lat,
           longitude: lon,
-          isHome: isHome,
         );
       }
     }
@@ -133,12 +132,11 @@ class LocationService {
       }
     }
 
-    return Destination(
+    return Location(
       id: DateTime.now().millisecondsSinceEpoch.toString() + '_' + address.hashCode.toString(),
       name: address,
       latitude: lat,
       longitude: lon,
-      isHome: isHome,
     );
   }
 }

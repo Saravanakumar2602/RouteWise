@@ -1,32 +1,29 @@
 import 'package:flutter/material.dart';
-import '../models/destination.dart';
+import '../models/location.dart';
 import '../services/route_optimizer.dart';
-import '../services/location_service.dart';
 
 class RouteProvider extends ChangeNotifier {
-  // Default home base in San Francisco
-  Destination _home = const Destination(
+  Location _home = const Location(
     id: 'home_base',
-    name: 'San Francisco (Home)',
-    latitude: LocationService.defaultHomeLat,
-    longitude: LocationService.defaultHomeLon,
-    isHome: true,
+    name: 'Home Base',
+    latitude: 0.0,
+    longitude: 0.0,
   );
 
-  List<Destination> _destinations = [];
+  final List<Location> _stops = [];
   bool _isOptimized = false;
   bool _isDarkMode = true;
 
-  Destination get home => _home;
-  List<Destination> get destinations => _destinations;
+  Location get home => _home;
+  List<Location> get stops => List.unmodifiable(_stops);
   bool get isOptimized => _isOptimized;
   bool get isDarkMode => _isDarkMode;
 
-  /// Returns the current active route sequence (starting with home, then stops).
-  List<Destination> get activeRoute => [ ..._destinations ];
+  /// Returns the current active route stops.
+  List<Location> get activeRoute => List.unmodifiable(_stops);
 
   double get totalDistance {
-    return RouteOptimizer.calculateRouteDistance(_home, _destinations);
+    return RouteOptimizer.calculateRouteDistance(_home, _stops);
   }
 
   void toggleTheme() {
@@ -34,71 +31,59 @@ class RouteProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateHome(Destination newHome) {
+  void updateHome(Location newHome) {
     _home = newHome;
     _isOptimized = false;
     notifyListeners();
   }
 
-  void addDestination(Destination destination) {
-    // If we already have the destination, ignore
-    if (_destinations.any((d) => d.id == destination.id)) return;
-    
-    _destinations.add(destination);
+  void addStop(Location stop) {
+    if (_stops.any((existing) => existing.id == stop.id)) return;
+    _stops.add(stop);
     _isOptimized = false;
     notifyListeners();
   }
 
-  void removeDestination(String id) {
-    _destinations.removeWhere((d) => d.id == id);
+  void removeStop(String id) {
+    _stops.removeWhere((stop) => stop.id == id);
     _isOptimized = false;
     notifyListeners();
   }
 
   void toggleVisited(String id) {
-    final index = _destinations.indexWhere((d) => d.id == id);
-    if (index != -1) {
-      _destinations[index] = _destinations[index].copyWith(
-        isVisited: !_destinations[index].isVisited,
-      );
-      notifyListeners();
-    }
+    final index = _stops.indexWhere((stop) => stop.id == id);
+    if (index == -1) return;
+
+    _stops[index] = _stops[index].copyWith(
+      visited: !_stops[index].visited,
+    );
+    notifyListeners();
   }
 
-  void reorderDestinations(int oldIndex, int newIndex) {
+  void reorderStops(int oldIndex, int newIndex) {
     if (newIndex > oldIndex) {
       newIndex -= 1;
     }
-    final Destination item = _destinations.removeAt(oldIndex);
-    _destinations.insert(newIndex, item);
+
+    final Location item = _stops.removeAt(oldIndex);
+    _stops.insert(newIndex, item);
     _isOptimized = false;
     notifyListeners();
   }
 
   void optimizeRoute() {
-    if (_destinations.isEmpty) return;
-    
-    final optimized = RouteOptimizer.optimize(_home, _destinations);
-    _destinations = optimized;
+    if (_stops.isEmpty) return;
+
+    final optimized = RouteOptimizer.optimize(_home, _stops);
+    _stops
+      ..clear()
+      ..addAll(optimized);
     _isOptimized = true;
     notifyListeners();
   }
 
-  void clearRoute() {
-    _destinations.clear();
-    _isOptimized = false;
-    notifyListeners();
-  }
-
-  /// Sets up an initial list of coordinates for a stunning demo experience.
-  void loadDemoData() {
-    _destinations = [
-      const Destination(id: 'd1', name: 'Supermarket', latitude: 37.7699, longitude: -122.4468),
-      const Destination(id: 'd2', name: 'Office', latitude: 37.7891, longitude: -122.4014),
-      const Destination(id: 'd3', name: 'Central Park', latitude: 37.7694, longitude: -122.4862),
-      const Destination(id: 'd4', name: 'Gym', latitude: 37.7608, longitude: -122.4350),
-      const Destination(id: 'd5', name: 'Coffee Shop', latitude: 37.7599, longitude: -122.4148),
-    ];
+  void clearStops() {
+    _stops.clear();
     _isOptimized = false;
     notifyListeners();
   }
