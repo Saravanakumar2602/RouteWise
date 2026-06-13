@@ -5,7 +5,7 @@ import '../services/route_provider.dart';
 import '../widgets/location_card.dart';
 import '../widgets/route_timeline.dart';
 import '../widgets/add_location_dialog.dart';
-import '../widgets/route_map_painter.dart';
+import '../widgets/google_map_widget.dart';
 import '../utils/constants.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -418,17 +418,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
         clipBehavior: Clip.hardEdge,
-        child: Stack(
+            child: Stack(
           children: [
-            // Custom Painter Map Visualizer
+            // Google Maps Visualizer
             Positioned.fill(
-              child: CustomPaint(
-                painter: RouteMapPainter(
-                  home: home,
-                  route: activeRoute,
-                  isDark: isDark,
-                ),
-              ),
+              child: const GoogleMapWidget(),
             ),
             
             // Map Metadata Badge
