@@ -75,7 +75,7 @@ class LocationCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${location.latitude.toStringAsFixed(4)}, ${location.longitude.toStringAsFixed(4)}',
+                      'Lat: ${location.latitude.toStringAsFixed(4)} · Lon: ${location.longitude.toStringAsFixed(4)}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
                         fontSize: 12,

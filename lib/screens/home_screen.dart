@@ -183,15 +183,41 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: const Icon(Icons.edit, size: 14, color: AppColors.primary),
-                            label: const Text('Change', style: TextStyle(fontSize: 12, color: AppColors.primary)),
-                            onPressed: () => _showAddLocationDialog(context, isSettingHome: true),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(Icons.gps_fixed, size: 14, color: AppColors.primary),
+                                label: const Text('Use Current', style: TextStyle(fontSize: 12, color: AppColors.primary)),
+                                onPressed: () async {
+                                  final provider = Provider.of<RouteProvider>(context, listen: false);
+                                  final success = await provider.setHomeToCurrentLocation();
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(success ? 'Home updated from current location.' : 'Unable to get current location.'),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(Icons.edit, size: 14, color: AppColors.primary),
+                                label: const Text('Change', style: TextStyle(fontSize: 12, color: AppColors.primary)),
+                                onPressed: () => _showAddLocationDialog(context, isSettingHome: true),
+                              ),
+                            ],
                           ),
                         ],
                       ),

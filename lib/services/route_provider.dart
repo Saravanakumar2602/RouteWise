@@ -1,10 +1,19 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../services/local_storage_service.dart';
 import '../models/location.dart';
 import '../services/directions_service.dart';
+import '../services/geocoding_service.dart';
+import '../services/location_service.dart';
 import '../services/route_optimizer.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class RouteProvider extends ChangeNotifier {
+  RouteProvider() {
+    loadSavedHome();
+  }
+
   Location _home = const Location(
     id: 'home_base',
     name: 'Home Base',
@@ -25,6 +34,10 @@ class RouteProvider extends ChangeNotifier {
   Set<Polyline> _routePolylines = {};
   List<RouteSegmentInfo> _routeSegmentInfo = [];
   final DirectionsService _directionsService = DirectionsService();
+  final GeocodingService _geocodingService = GeocodingService();
+  final _storage = LocalStorageServiceImpl();
+
+  static const String _homeStorageKey = 'saved_home_location';
 
   Location get home => _home;
   List<Location> get stops => List.unmodifiable(_stops);
@@ -66,11 +79,49 @@ class RouteProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateHome(Location newHome) {
+  Future<void> loadSavedHome() async {
+    final homeJson = await _storage.getString(_homeStorageKey);
+    if (homeJson == null) return;
+
+    try {
+      final map = jsonDecode(homeJson) as Map<String, dynamic>;
+      _home = Location.fromMap(map);
+      notifyListeners();
+      _refreshDirections();
+    } catch (_) {
+      // Ignore invalid saved data and keep default home.
+    }
+  }
+
+  Future<void> saveHome(Location home) async {
+    await _storage.setString(_homeStorageKey, jsonEncode(home.toMap()));
+  }
+
+  Future<void> updateHome(Location newHome) async {
     _home = newHome;
     _isOptimized = false;
     notifyListeners();
+    await saveHome(newHome);
     _refreshDirections();
+  }
+
+  Future<bool> setHomeToCurrentLocation() async {
+    try {
+      final position = await LocationService.getCurrentPosition();
+      final homeLocation = await _geocodingService.reverseGeocode(
+        position.latitude,
+        position.longitude,
+      );
+      if (homeLocation == null) return false;
+
+      await updateHome(homeLocation.copyWith(
+        id: 'home_current',
+      ));
+      return true;
+    } catch (e) {
+      debugPrint('[RouteProvider] current location error: $e');
+      return false;
+    }
   }
 
   void addStop(Location stop) {

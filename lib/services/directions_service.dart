@@ -4,8 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:js_util' as js_util;
+import '../services/js_util.dart' as js_util;
 
 import '../models/location.dart';
 
