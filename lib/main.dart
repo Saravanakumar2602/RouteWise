@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'services/route_provider.dart';
+import 'services/supabase_service.dart';
 import 'screens/home_screen.dart';
 import 'utils/theme.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+  await SupabaseService.initialize();
+
   runApp(
     ChangeNotifierProvider(
       create: (context) => RouteProvider(),
@@ -25,12 +27,9 @@ class RouteWiseApp extends StatelessWidget {
         return MaterialApp(
           title: 'RouteWise',
           debugShowCheckedModeBanner: false,
-          
-          // Material 3 Custom Themes
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: provider.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-          
           home: const HomeScreen(),
         );
       },
