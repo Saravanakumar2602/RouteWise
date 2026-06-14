@@ -1,19 +1,6 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
@@ -31,23 +18,58 @@
 
   <title>routewise</title>
   <link rel="manifest" href="manifest.json">
-  <!--
-    Google Maps JavaScript API required for web support of google_maps_flutter.
-    Replace YOUR_API_KEY below with your actual API key (enable Maps JavaScript API).
-    See: https://developers.google.com/maps/documentation/javascript/get-api-key
-  -->
-  <!-- Load Google Maps JS API asynchronously to improve page load performance -->
-  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyD55DXjkCX_JIRL5jFXo6Mm_FhtnDE4qew&libraries=places" async defer></script>
+
+  <!-- Google Maps JS API — DirectionsService is part of core, no extra library needed -->
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAJGUYUdhVOmp1DoDe640xRLCE7JjFZdMw&libraries=places"></script>
+
+  <script>
+    // Dart calls window.routewise_getDirections(lat1, lng1, lat2, lng2).
+    // Returns a Promise that resolves to a JSON string so Dart receives a plain
+    // string — no JS object crossing the boundary.
+    //   success -> { "success":true, "points":[[lat,lng],...], "distanceMeters":N, "durationSeconds":N }
+    //   failure -> { "success":false, "status":"STATUS_STRING" }
+    window.routewise_getDirections = function(originLat, originLng, destLat, destLng) {
+      return new Promise(function(resolve) {
+        var svc = new google.maps.DirectionsService();
+        svc.route(
+          {
+            origin: { lat: originLat, lng: originLng },
+            destination: { lat: destLat, lng: destLng },
+            travelMode: google.maps.TravelMode.DRIVING
+          },
+          function(result, status) {
+            if (status !== 'OK') {
+              resolve(JSON.stringify({ success: false, status: status }));
+              return;
+            }
+            var points = [];
+            var distanceMeters = 0;
+            var durationSeconds = 0;
+            var legs = result.routes[0].legs;
+            for (var li = 0; li < legs.length; li++) {
+              distanceMeters += legs[li].distance.value;
+              durationSeconds += legs[li].duration.value;
+              var steps = legs[li].steps;
+              for (var si = 0; si < steps.length; si++) {
+                var path = steps[si].path;
+                for (var pi = 0; pi < path.length; pi++) {
+                  points.push([path[pi].lat(), path[pi].lng()]);
+                }
+              }
+            }
+            resolve(JSON.stringify({
+              success: true,
+              points: points,
+              distanceMeters: distanceMeters,
+              durationSeconds: durationSeconds
+            }));
+          }
+        );
+      });
+    };
+  </script>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

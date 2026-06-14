@@ -134,7 +134,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           final activeRoute = provider.activeRoute;
           final home = provider.home;
           final isOptimized = provider.isOptimized;
-          final totalDistance = provider.totalDistance;
+          final totalDistance = provider.routePolylines.isNotEmpty ? provider.routeDistanceKm : provider.totalDistance;
+          final totalTime = provider.routePolylines.isNotEmpty ? provider.routeDuration : null;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,15 +210,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           ),
                           _buildMetric(
                             context,
-                            title: 'DISTANCE',
+                            title: 'ROAD DISTANCE',
                             value: '${totalDistance.toStringAsFixed(1)} km',
-                            icon: Icons.directions_walk_outlined,
+                            icon: Icons.directions_car_outlined,
                             color: AppColors.primary,
                           ),
                           _buildMetric(
                             context,
-                            title: 'EST. TIME',
-                            value: _formatEstTime(totalDistance),
+                            title: 'TRAVEL TIME',
+                            value: totalTime != null ? _formatDuration(totalTime) : _formatEstTime(totalDistance),
                             icon: Icons.speed_outlined,
                             color: AppColors.accent,
                           ),
@@ -399,6 +400,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final mins = totalMinutes % 60;
       return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
     }
+  }
+
+  String _formatDuration(Duration duration) {
+    if (duration.inMinutes < 60) {
+      return '${duration.inMinutes}m';
+    }
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes % 60;
+    return minutes > 0 ? '${hours}h ${minutes}m' : '${hours}h';
   }
 
   Widget _buildMapTab(
