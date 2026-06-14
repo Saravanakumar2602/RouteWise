@@ -58,15 +58,22 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
 
     try {
       final results = await _searchService.fetchSuggestions(query);
-      setState(() {
-        _suggestions
-          ..clear()
-          ..addAll(results);
-      });
+      if (mounted) {
+        setState(() {
+          _suggestions
+            ..clear()
+            ..addAll(results);
+          if (results.isEmpty) {
+            _searchError = null; // show "no suggestions found" message instead
+          }
+        });
+      }
     } catch (e) {
-      setState(() {
-        _searchError = 'Unable to load suggestions.';
-      });
+      if (mounted) {
+        setState(() {
+          _searchError = 'Unable to load suggestions.';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {

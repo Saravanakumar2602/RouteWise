@@ -28,6 +28,50 @@
     // string — no JS object crossing the boundary.
     //   success -> { "success":true, "points":[[lat,lng],...], "distanceMeters":N, "durationSeconds":N }
     //   failure -> { "success":false, "status":"STATUS_STRING" }
+    // Bridge: Places Autocomplete — returns a Promise resolving to a JSON string array of predictions.
+    // [{ placeId: string, description: string }, ...]
+    window.routewise_autocomplete = function(input) {
+      return new Promise(function(resolve) {
+        var svc = new google.maps.places.AutocompleteService();
+        svc.getPlacePredictions(
+          { input: input, types: ['geocode'] },
+          function(predictions, status) {
+            if (status !== google.maps.places.PlacesServiceStatus.OK || !predictions) {
+              resolve(JSON.stringify([]));
+              return;
+            }
+            var results = predictions.map(function(p) {
+              return { placeId: p.place_id, description: p.description };
+            });
+            resolve(JSON.stringify(results));
+          }
+        );
+      });
+    };
+
+    // Bridge: Place Details — returns a Promise resolving to a JSON string.
+    // { name, lat, lng } or null on failure.
+    window.routewise_placeDetails = function(placeId) {
+      return new Promise(function(resolve) {
+        var dummy = document.createElement('div');
+        var svc = new google.maps.places.PlacesService(dummy);
+        svc.getDetails(
+          { placeId: placeId, fields: ['name', 'formatted_address', 'geometry'] },
+          function(place, status) {
+            if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
+              resolve(JSON.stringify(null));
+              return;
+            }
+            resolve(JSON.stringify({
+              name: place.formatted_address || place.name,
+              lat: place.geometry.location.lat(),
+              lng: place.geometry.location.lng()
+            }));
+          }
+        );
+      });
+    };
+
     window.routewise_getDirections = function(originLat, originLng, destLat, destLng) {
       return new Promise(function(resolve) {
         var svc = new google.maps.DirectionsService();
