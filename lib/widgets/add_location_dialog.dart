@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/location.dart';
 import '../models/place_suggestion.dart';
 import '../services/location_search_service.dart';
+import '../services/location_service.dart';
 import '../utils/constants.dart';
 
 class AddLocationDialog extends StatefulWidget {
@@ -105,18 +106,29 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
           longitude: longitude,
         );
       } else {
-        if (_selectedSuggestion == null) {
-          throw Exception('Please select a place from the suggestions.');
-        }
+        if (_selectedSuggestion != null) {
+          final details = await _searchService.getPlaceDetails(_selectedSuggestion!.placeId);
+          if (details == null) {
+            throw Exception('Unable to resolve selected place.');
+          }
 
-        final details = await _searchService.getPlaceDetails(_selectedSuggestion!.placeId);
-        if (details == null) {
-          throw Exception('Unable to resolve selected place.');
-        }
+          location = details.copyWith(
+            id: details.placeId ?? DateTime.now().millisecondsSinceEpoch.toString(),
+          );
+        } else {
+          // Fallback: try app's geocoding/mock geocode when suggestions are unavailable (web CORS or API limits).
+          final query = _searchController.text.trim();
+          if (query.isEmpty) throw Exception('Please enter a place name or use manual coordinates.');
 
-        location = details.copyWith(
-          id: details.placeId ?? DateTime.now().millisecondsSinceEpoch.toString(),
-        );
+          final geocoded = await LocationService.geocodeAddress(query, isHome: widget.isSettingHome);
+          if (geocoded == null) {
+            throw Exception('Unable to resolve place name. Try manual coordinates.');
+          }
+
+          location = geocoded.copyWith(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+          );
+        }
       }
 
       if (mounted) {
@@ -187,9 +199,10 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
                         onChanged: (_) => _onSearchChanged(),
                         validator: (value) {
                           if (!_useManualCoordinates) {
-                            if (_selectedSuggestion == null) {
-                              return 'Select a suggestion from the list.';
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Enter a place name or use manual coordinates.';
                             }
+                            // allow submission without a selected suggestion; fallback geocoding will be attempted
                           }
                           return null;
                         },
