@@ -17,6 +17,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  bool _homePromptShown = false;
 
   @override
   void initState() {
@@ -40,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     if (result != null && mounted) {
       final provider = Provider.of<RouteProvider>(context, listen: false);
       if (isSettingHome) {
-        provider.updateHome(result);
+        await provider.updateHome(result);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Home location updated successfully!'),
@@ -48,7 +49,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         );
       } else {
-        provider.addStop(result);
+        await provider.addStop(result);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('"${result.name}" added to route stops.'),
@@ -131,6 +132,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
       body: Consumer<RouteProvider>(
         builder: (context, provider, child) {
+          if (provider.isInitialized && !_homePromptShown && provider.home.id == 'unset_home') {
+            _homePromptShown = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _showAddLocationDialog(context, isSettingHome: true);
+              }
+            });
+          }
+
           final activeRoute = provider.activeRoute;
           final home = provider.home;
           final isOptimized = provider.isOptimized;
@@ -569,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 8),
               const Text(
-                'Add stops using the button below or load a demo route from the top-right menu.',
+                'Add stops using the button below or edit home from the top-right menu.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey),
               ),

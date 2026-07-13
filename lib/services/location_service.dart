@@ -1,142 +1,179 @@
-import 'dart:math' as math;
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+
 import '../models/location.dart';
 
 class LocationService {
-  // Default starting point (San Francisco, CA)
-  static const double defaultHomeLat = 37.7749;
-  static const double defaultHomeLon = -122.4194;
+  static const String _apiKey = 'AIzaSyAJGUYUdhVOmp1DoDe640xRLCE7JjFZdMw';
+  static const String _geocodeUrl = 'https://maps.googleapis.com/maps/api/geocode/json';
 
-  /// Requests permission to access the device's location.
-  /// Prepares the project structure for future geolocator usage.
-  static Future<bool> requestLocationPermission() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    // Test if location services are enabled.
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+  Future<bool> requestLocationPermission() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       return false;
     }
 
-    permission = await Geolocator.checkPermission();
+    var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return false;
-      }
     }
-    
-    if (permission == LocationPermission.deniedForever) {
+
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
       return false;
     }
 
     return true;
   }
 
-  /// Gets the current location of the device.
-  /// Falls back to default coordinates if permissions are denied or in emulator environment.
-  static Future<Position> getCurrentPosition() async {
+  Future<Position?> getCurrentPosition() async {
     try {
       final hasPermission = await requestLocationPermission();
-      if (hasPermission) {
+      if (!hasPermission) {
+        if (kDebugMode) {
+          debugPrint('[LocationService] Permission check returned false, trying IP Geolocation fallback...');
+        }
+        final ipPos = await _getIPGeolocation();
+        if (ipPos != null) return ipPos;
+        return null;
+      }
+
+      // On web, high accuracy often times out on desktop browsers lacking GPS hardware.
+      // We default to medium accuracy for web and high accuracy for mobile/desktop native.
+      final accuracy = kIsWeb ? LocationAccuracy.medium : LocationAccuracy.high;
+
+      try {
         return await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 5),
+          desiredAccuracy: accuracy,
+          timeLimit: const Duration(seconds: 15),
         );
-      }
-    } catch (_) {
-      // Fallback in case of exceptions (e.g. no play services, or test environments)
-    }
-
-    // Default mock Position representing San Francisco
-    return Position(
-      latitude: defaultHomeLat,
-      longitude: defaultHomeLon,
-      timestamp: DateTime.now(),
-      accuracy: 0.0,
-      altitude: 0.0,
-      altitudeAccuracy: 0.0,
-      heading: 0.0,
-      headingAccuracy: 0.0,
-      speed: 0.0,
-      speedAccuracy: 0.0,
-    );
-  }
-
-  /// Geocodes an address string into lat/long coordinates.
-  /// Includes a smart mock fallback system that generates consistent and realistic coordinates
-  /// close to the Home base, making the optimization visualizer look excellent and logical.
-  static Future<Location> geocodeAddress(String address, {bool isHome = false}) async {
-    // Wait briefly to simulate API request latency
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    
-    final cleanAddress = address.trim().toLowerCase();
-    
-    // Check if the address contains coordinates in "lat, lon" format
-    final coordinateRegex = RegExp(r'^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?),\s*[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)$');
-    if (coordinateRegex.hasMatch(cleanAddress)) {
-      final parts = cleanAddress.split(',');
-      final double? lat = double.tryParse(parts[0].trim());
-      final double? lon = double.tryParse(parts[1].trim());
-      if (lat != null && lon != null) {
-        return Location(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: address,
-          latitude: lat,
-          longitude: lon,
-        );
-      }
-    }
-
-    // A dictionary of predefined locations close to San Francisco for beautiful demo purposes
-    final Map<String, Map<String, double>> mockLocations = {
-      'home': {'lat': 37.7749, 'lon': -122.4194},
-      'office': {'lat': 37.7891, 'lon': -122.4014}, // Financial District
-      'supermarket': {'lat': 37.7699, 'lon': -122.4468}, // Whole Foods Haight St
-      'gym': {'lat': 37.7608, 'lon': -122.4350}, // Fitness center
-      'coffee shop': {'lat': 37.7599, 'lon': -122.4148}, // Blue Bottle Mission
-      'central park': {'lat': 37.7694, 'lon': -122.4862}, // Golden Gate Park
-      'airport': {'lat': 37.6213, 'lon': -122.3790}, // SFO Airport
-      'restaurant': {'lat': 37.7929, 'lon': -122.4070}, // Chinatown dining
-      'gas station': {'lat': 37.7725, 'lon': -122.4101}, // Chevron SOMA
-      'mall': {'lat': 37.7841, 'lon': -122.4076}, // Westfield SF Centre
-    };
-
-    double lat = defaultHomeLat;
-    double lon = defaultHomeLon;
-    
-    // Exact match
-    if (mockLocations.containsKey(cleanAddress)) {
-      lat = mockLocations[cleanAddress]!['lat']!;
-      lon = mockLocations[cleanAddress]!['lon']!;
-    } else {
-      // Search sub-phrases
-      bool matched = false;
-      for (final key in mockLocations.keys) {
-        if (cleanAddress.contains(key)) {
-          lat = mockLocations[key]!['lat']!;
-          lon = mockLocations[key]!['lon']!;
-          matched = true;
-          break;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[LocationService] First attempt failed ($e), retrying with lowest accuracy...');
+        }
+        try {
+          // Fallback to lowest accuracy, which is much faster and less likely to time out as it uses IP/Cell tower location
+          return await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.lowest,
+            timeLimit: const Duration(seconds: 10),
+          );
+        } catch (e2) {
+          if (kDebugMode) {
+            debugPrint('[LocationService] Second attempt failed ($e2), falling back to IP Geolocation...');
+          }
+          final ipPos = await _getIPGeolocation();
+          if (ipPos != null) return ipPos;
+          rethrow;
         }
       }
-      
-      // If no match, generate a deterministic mock coordinate nearby SF Home using hash of address
-      if (!matched) {
-        final int hash = address.hashCode;
-        final random = math.Random(hash);
-        // Vary within +/- 0.05 degrees (approx 5 km)
-        lat = defaultHomeLat + (random.nextDouble() - 0.5) * 0.08;
-        lon = defaultHomeLon + (random.nextDouble() - 0.5) * 0.08;
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('[LocationService] getCurrentPosition failed: $error');
+      }
+      return null;
+    }
+  }
+
+  Future<Position?> _getIPGeolocation() async {
+    // Try ipapi.co first
+    try {
+      final response = await http.get(Uri.parse('https://ipapi.co/json/')).timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final lat = data['latitude']?.toDouble();
+        final lon = data['longitude']?.toDouble();
+        if (lat != null && lon != null) {
+          if (kDebugMode) {
+            debugPrint('[LocationService] Resolved IP Geolocation via ipapi.co: $lat, $lon');
+          }
+          return Position(
+            latitude: lat,
+            longitude: lon,
+            timestamp: DateTime.now(),
+            accuracy: 5000,
+            altitude: 0,
+            altitudeAccuracy: 0,
+            heading: 0,
+            headingAccuracy: 0,
+            speed: 0,
+            speedAccuracy: 0,
+          );
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[LocationService] ipapi.co fallback failed: $e');
       }
     }
 
-    return Location(
-      id: DateTime.now().millisecondsSinceEpoch.toString() + '_' + address.hashCode.toString(),
-      name: address,
-      latitude: lat,
-      longitude: lon,
-    );
+    // Try freeipapi.com next
+    try {
+      final response = await http.get(Uri.parse('https://freeipapi.com/api/json')).timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final lat = data['latitude']?.toDouble();
+        final lon = data['longitude']?.toDouble();
+        if (lat != null && lon != null) {
+          if (kDebugMode) {
+            debugPrint('[LocationService] Resolved IP Geolocation via freeipapi.com: $lat, $lon');
+          }
+          return Position(
+            latitude: lat,
+            longitude: lon,
+            timestamp: DateTime.now(),
+            accuracy: 5000,
+            altitude: 0,
+            altitudeAccuracy: 0,
+            heading: 0,
+            headingAccuracy: 0,
+            speed: 0,
+            speedAccuracy: 0,
+          );
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[LocationService] freeipapi.com fallback failed: $e');
+      }
+    }
+
+    return null;
+  }
+
+  Future<Location?> reverseGeocode(double latitude, double longitude) async {
+    try {
+      final uri = Uri.parse('$_geocodeUrl?latlng=$latitude,$longitude&language=en&key=$_apiKey');
+      final response = await http.get(uri);
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final status = body['status'] as String? ?? 'UNKNOWN';
+      if (status != 'OK') {
+        if (kDebugMode) {
+          debugPrint('[LocationService] reverseGeocode failed: $status');
+        }
+        return null;
+      }
+
+      final results = body['results'] as List<dynamic>;
+      if (results.isEmpty) {
+        return null;
+      }
+
+      final firstResult = results.first as Map<String, dynamic>;
+      final formattedAddress = firstResult['formatted_address'] as String? ?? 'Current Location';
+
+      return Location(
+        id: 'home_${DateTime.now().millisecondsSinceEpoch}',
+        name: formattedAddress,
+        latitude: latitude,
+        longitude: longitude,
+      );
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('[LocationService] reverseGeocode failed: $error');
+      }
+      return null;
+    }
   }
 }

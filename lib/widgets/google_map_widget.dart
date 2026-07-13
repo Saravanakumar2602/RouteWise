@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../services/map_service.dart';
@@ -20,7 +21,14 @@ class _GoogleMapWidgetState extends State<GoogleMapWidget> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    // On web, disposing the GoogleMap controller can trigger an assertion
+    // inside `google_maps_flutter_web` when the underlying map isn't
+    // available yet ("Maps cannot be retrieved before calling buildView!").
+    // Skip explicit dispose on web to avoid that crash; the engine will
+    // clean up platform resources when the widget tree is torn down.
+    if (!kIsWeb) {
+      _controller?.dispose();
+    }
     super.dispose();
   }
 

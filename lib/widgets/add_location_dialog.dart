@@ -20,14 +20,11 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
   final _formKey = GlobalKey<FormState>();
   final _searchController = TextEditingController();
   final _nameController = TextEditingController();
-  final _latController = TextEditingController();
-  final _lonController = TextEditingController();
   final LocationSearchService _searchService = LocationSearchService();
   final List<PlaceSuggestion> _suggestions = [];
 
   bool _isLoading = false;
   bool _isSearching = false;
-  bool _useManualCoordinates = false;
   String? _searchError;
   Timer? _debounce;
   PlaceSuggestion? _selectedSuggestion;
@@ -37,8 +34,6 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
     _debounce?.cancel();
     _searchController.dispose();
     _nameController.dispose();
-    _latController.dispose();
-    _lonController.dispose();
     super.dispose();
   }
 
@@ -100,43 +95,18 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
     });
 
     try {
-      Location location;
-      if (_useManualCoordinates) {
-        final String name = _nameController.text.trim();
-        final double latitude = double.parse(_latController.text.trim());
-        final double longitude = double.parse(_lonController.text.trim());
-
-        location = Location(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: name.isEmpty ? 'Manual Location' : name,
-          latitude: latitude,
-          longitude: longitude,
-        );
-      } else {
-        if (_selectedSuggestion != null) {
-          final details = await _searchService.getPlaceDetails(_selectedSuggestion!.placeId);
-          if (details == null) {
-            throw Exception('Unable to resolve selected place.');
-          }
-
-          location = details.copyWith(
-            id: details.placeId ?? DateTime.now().millisecondsSinceEpoch.toString(),
-          );
-        } else {
-          // Fallback: try app's geocoding/mock geocode when suggestions are unavailable (web CORS or API limits).
-          final query = _searchController.text.trim();
-          if (query.isEmpty) throw Exception('Please enter a place name or use manual coordinates.');
-
-          final geocoded = await LocationService.geocodeAddress(query, isHome: widget.isSettingHome);
-          if (geocoded == null) {
-            throw Exception('Unable to resolve place name. Try manual coordinates.');
-          }
-
-          location = geocoded.copyWith(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-          );
-        }
+      if (_selectedSuggestion == null) {
+        throw Exception('Please select a place from the suggestions.');
       }
+
+      final details = await _searchService.getPlaceDetails(_selectedSuggestion!.placeId);
+      if (details == null) {
+        throw Exception('Unable to resolve selected place.');
+      }
+
+      final location = details.copyWith(
+        id: details.placeId ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      );
 
       if (mounted) {
         Navigator.of(context).pop(location);
@@ -197,166 +167,79 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
                       child: TextFormField(
                         controller: _searchController,
                         autofocus: true,
-                        enabled: !_useManualCoordinates,
                         decoration: InputDecoration(
                           labelText: 'Search Location',
-                          hintText: 'e.g. Pollachi, Tamil Nadu',
+                          hintText: 'Search for a place',
                           prefixIcon: const Icon(Icons.search),
                         ),
                         onChanged: (_) => _onSearchChanged(),
                         validator: (value) {
-                          if (!_useManualCoordinates) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Enter a place name or use manual coordinates.';
-                            }
-                            // allow submission without a selected suggestion; fallback geocoding will be attempted
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Enter a place name.';
                           }
                           return null;
                         },
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    IconButton(
-                      onPressed: () {
-                        setState(() {
-                          _useManualCoordinates = !_useManualCoordinates;
-                          _searchError = null;
-                          _suggestions.clear();
-                          _selectedSuggestion = null;
-                        });
-                      },
-                      tooltip: _useManualCoordinates ? 'Use search mode' : 'Use manual coordinates',
-                      icon: Icon(
-                        _useManualCoordinates ? Icons.location_on_outlined : Icons.keyboard,
-                        color: AppColors.primary,
-                      ),
-                    ),
                   ],
                 ),
-                if (_useManualCoordinates)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          controller: _nameController,
-                          decoration: InputDecoration(
-                            labelText: isHome ? 'Home Name' : 'Location Name',
-                            hintText: isHome ? 'e.g. Home' : 'e.g. Coimbatore',
-                            prefixIcon: const Icon(Icons.label_outline),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Please enter a name for the location';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          controller: _latController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Latitude',
-                            hintText: 'e.g. 10.5034',
-                            prefixIcon: Icon(Icons.map),
-                          ),
-                          validator: (value) {
-                            if (!_useManualCoordinates) return null;
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Please enter a latitude';
-                            }
-                            final lat = double.tryParse(value);
-                            if (lat == null || lat < -90 || lat > 90) {
-                              return 'Latitude must be between -90 and 90';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          controller: _lonController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Longitude',
-                            hintText: 'e.g. 77.0057',
-                            prefixIcon: Icon(Icons.map_outlined),
-                          ),
-                          validator: (value) {
-                            if (!_useManualCoordinates) return null;
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Please enter a longitude';
-                            }
-                            final lon = double.tryParse(value);
-                            if (lon == null || lon < -180 || lon > 180) {
-                              return 'Longitude must be between -180 and 180';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
+                const SizedBox(height: AppSpacing.md),
+                if (_isSearching)
+                  const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   )
-                else ...[
-                  const SizedBox(height: AppSpacing.md),
-                  if (_isSearching)
-                    const Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  else if (_searchError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Text(
-                        _searchError!,
-                        style: const TextStyle(color: Colors.redAccent),
-                      ),
-                    )
-                  else if (_suggestions.isEmpty && _searchController.text.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Text(
-                        'No suggestions found. Try a different search or use manual coordinates.',
-                        style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.75)),
-                      ),
-                    )
-                  else if (_suggestions.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: AppSpacing.sm),
-                      constraints: const BoxConstraints(maxHeight: 180),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppColors.borderLight),
-                        borderRadius: BorderRadius.circular(12),
-                        color: theme.cardColor,
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: _suggestions.length,
-                        itemBuilder: (context, index) {
-                          final suggestion = _suggestions[index];
-                          final selected = suggestion == _selectedSuggestion;
-                          return ListTile(
-                            title: Text(suggestion.description),
-                            selected: selected,
-                            trailing: selected ? const Icon(Icons.check, color: AppColors.secondary) : null,
-                            onTap: () {
-                              setState(() {
-                                _selectedSuggestion = suggestion;
-                                _nameController.text = suggestion.description;
-                                _searchController.text = suggestion.description;
-                                _suggestions.clear();
-                              });
-                            },
-                          );
-                        },
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                      ),
+                else if (_searchError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text(
+                      _searchError!,
+                      style: const TextStyle(color: Colors.redAccent),
                     ),
-                ],
+                  )
+                else if (_suggestions.isEmpty && _searchController.text.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text(
+                      'No suggestions found. Try a different search.',
+                      style: TextStyle(color: theme.textTheme.bodyMedium?.color?.withOpacity(0.75)),
+                    ),
+                  )
+                else if (_suggestions.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: AppSpacing.sm),
+                    constraints: const BoxConstraints(maxHeight: 180),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: AppColors.borderLight),
+                      borderRadius: BorderRadius.circular(12),
+                      color: theme.cardColor,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _suggestions.length,
+                      itemBuilder: (context, index) {
+                        final suggestion = _suggestions[index];
+                        final selected = suggestion == _selectedSuggestion;
+                        return ListTile(
+                          title: Text(suggestion.description),
+                          selected: selected,
+                          trailing: selected ? const Icon(Icons.check, color: AppColors.secondary) : null,
+                          onTap: () {
+                            setState(() {
+                              _selectedSuggestion = suggestion;
+                              _nameController.text = suggestion.description;
+                              _searchController.text = suggestion.description;
+                              _suggestions.clear();
+                            });
+                          },
+                        );
+                      },
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                    ),
+                  ),
                 const SizedBox(height: AppSpacing.lg),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,

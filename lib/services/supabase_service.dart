@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/location.dart';
 
@@ -63,7 +64,9 @@ class SupabaseService {
       }
       return routeId;
     } catch (e) {
-      print('[SupabaseService] saveRoute error: $e');
+      if (kDebugMode) {
+        debugPrint('[SupabaseService] saveRoute error: $e');
+      }
       return null;
     }
   }
@@ -78,7 +81,9 @@ class SupabaseService {
           .order('created_at', ascending: false);
       return List<Map<String, dynamic>>.from(routes);
     } catch (e) {
-      print('[SupabaseService] loadRoutes error: $e');
+      if (kDebugMode) {
+        debugPrint('[SupabaseService] loadRoutes error: $e');
+      }
       return [];
     }
   }
@@ -88,7 +93,9 @@ class SupabaseService {
       await client.from('routes').delete().eq('id', routeId);
       return true;
     } catch (e) {
-      print('[SupabaseService] deleteRoute error: $e');
+      if (kDebugMode) {
+        debugPrint('[SupabaseService] deleteRoute error: $e');
+      }
       return false;
     }
   }

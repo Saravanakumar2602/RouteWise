@@ -1,31 +1,40 @@
-import 'dart:convert';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import '../services/local_storage_service.dart';
+
 import '../models/location.dart';
-import '../services/directions_service.dart';
-import '../services/geocoding_service.dart';
-import '../services/location_service.dart';
-import '../services/route_optimizer.dart';
+import '../models/route_snapshot.dart';
+import 'directions_service.dart';
+import 'location_service.dart';
+import 'maps_service.dart';
+import 'storage_service.dart';
 
 class RouteProvider extends ChangeNotifier {
-  RouteProvider() {
-    loadSavedHome();
+  RouteProvider()
+      : _locationService = LocationService(),
+        _directionsService = DirectionsService() {
+    _bootstrap();
   }
 
-  Location _home = const Location(
-    id: 'home_base',
-    name: 'Home Base',
-    latitude: 0.0,
-    longitude: 0.0,
+  final LocationService _locationService;
+  final DirectionsService _directionsService;
+
+  static final Location _fallbackHome = Location(
+    id: 'unset_home',
+    name: 'Set Home Location',
+    latitude: 0,
+    longitude: 0,
   );
 
+  Location _home = _fallbackHome;
   final List<Location> _stops = [];
   bool _isOptimized = false;
   bool _isDarkMode = true;
   bool _isRouting = false;
   bool _usingDirections = false;
+  bool _initialized = false;
   String _routeApiStatus = 'UNKNOWN';
   int _routePointCount = 0;
   int _routeDistanceMeters = 0;
@@ -33,11 +42,6 @@ class RouteProvider extends ChangeNotifier {
   String? _routeError;
   Set<Polyline> _routePolylines = {};
   List<RouteSegmentInfo> _routeSegmentInfo = [];
-  final DirectionsService _directionsService = DirectionsService();
-  final GeocodingService _geocodingService = GeocodingService();
-  final _storage = LocalStorageServiceImpl();
-
-  static const String _homeStorageKey = 'saved_home_location';
 
   Location get home => _home;
   List<Location> get stops => List.unmodifiable(_stops);
@@ -45,18 +49,13 @@ class RouteProvider extends ChangeNotifier {
   bool get isDarkMode => _isDarkMode;
   bool get isRouting => _isRouting;
   bool get usingDirections => _usingDirections;
+  bool get isInitialized => _initialized;
   String get routeApiStatus => _routeApiStatus;
   int get routePointCount => _routePointCount;
   String get routeSourceLabel {
-    if (_routeError != null) {
-      return 'Directions API Failed';
-    }
-    if (_usingDirections) {
-      return 'Directions API Active';
-    }
-    if (_isRouting) {
-      return 'Loading Directions API...';
-    }
+    if (_routeError != null) return 'Directions API Failed';
+    if (_usingDirections) return 'Directions API Active';
+    if (_isRouting) return 'Loading Directions API...';
     return 'No active route';
   }
 
@@ -66,12 +65,66 @@ class RouteProvider extends ChangeNotifier {
   Set<Polyline> get routePolylines => Set.unmodifiable(_routePolylines);
   List<RouteSegmentInfo> get routeSegmentInfo => List.unmodifiable(_routeSegmentInfo);
   bool get routeGeometryWarning => _routeSegmentInfo.any((info) => info.pointCount < 10);
-
-  /// Returns the current active route stops.
   List<Location> get activeRoute => List.unmodifiable(_stops);
 
   double get totalDistance {
-    return RouteOptimizer.calculateRouteDistance(_home, _stops);
+    if (_routeDistanceMeters > 0) {
+      return _routeDistanceMeters / 1000.0;
+    }
+    return _stops.isEmpty ? 0.0 : _estimateDistance();
+  }
+
+  Future<void> _bootstrap() async {
+    await StorageService.initialize();
+
+    final savedHome = await StorageService.loadHome();
+    final savedStops = await StorageService.loadStops();
+    final savedRoute = await StorageService.loadRouteSnapshot();
+
+    if (savedHome != null) {
+      _home = savedHome;
+    }
+    _stops
+      ..clear()
+      ..addAll(savedStops);
+
+    if (savedRoute != null) {
+      _home = savedRoute.home;
+      _stops
+        ..clear()
+        ..addAll(savedRoute.stops);
+      _isOptimized = savedRoute.isOptimized;
+      _routeApiStatus = savedRoute.routeApiStatus ?? 'UNKNOWN';
+      _routePointCount = savedRoute.routePointCount;
+      _routeDistanceMeters = savedRoute.routeDistanceMeters;
+      _routeDurationSeconds = savedRoute.routeDurationSeconds;
+    }
+
+    _initialized = true;
+    notifyListeners();
+
+    if (savedHome == null && savedRoute == null && _stops.isEmpty) {
+      final permissionGranted = await _locationService.requestLocationPermission();
+      if (permissionGranted) {
+        final position = await _locationService.getCurrentPosition();
+        if (position != null) {
+          final homeLocation = await _locationService.reverseGeocode(
+            position.latitude,
+            position.longitude,
+          );
+          if (homeLocation != null) {
+            _home = homeLocation.copyWith(id: 'home_current');
+            await _persistState();
+            notifyListeners();
+            return;
+          }
+        }
+      }
+    }
+
+    if (savedRoute != null && _stops.isNotEmpty) {
+      await _refreshDirections();
+    }
   }
 
   void toggleTheme() {
@@ -79,102 +132,98 @@ class RouteProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadSavedHome() async {
-    final homeJson = await _storage.getString(_homeStorageKey);
-    if (homeJson == null) return;
-
-    try {
-      final map = jsonDecode(homeJson) as Map<String, dynamic>;
-      _home = Location.fromMap(map);
-      notifyListeners();
-      _refreshDirections();
-    } catch (_) {
-      // Ignore invalid saved data and keep default home.
-    }
-  }
-
-  Future<void> saveHome(Location home) async {
-    await _storage.setString(_homeStorageKey, jsonEncode(home.toMap()));
-  }
-
   Future<void> updateHome(Location newHome) async {
     _home = newHome;
     _isOptimized = false;
+    _routeError = null;
+    await _persistState();
     notifyListeners();
-    await saveHome(newHome);
-    _refreshDirections();
+    await _refreshDirections();
   }
 
   Future<bool> setHomeToCurrentLocation() async {
     try {
-      final position = await LocationService.getCurrentPosition();
-      final homeLocation = await _geocodingService.reverseGeocode(
+      final position = await _locationService.getCurrentPosition();
+      if (position == null) {
+        return false;
+      }
+
+      final homeLocation = await _locationService.reverseGeocode(
         position.latitude,
         position.longitude,
       );
-      if (homeLocation == null) return false;
+      if (homeLocation == null) {
+        return false;
+      }
 
-      await updateHome(homeLocation.copyWith(
-        id: 'home_current',
-      ));
+      await updateHome(homeLocation.copyWith(id: 'home_current'));
       return true;
-    } catch (e) {
-      debugPrint('[RouteProvider] current location error: $e');
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('[RouteProvider] current location error: $error');
+      }
       return false;
     }
   }
 
-  void addStop(Location stop) {
+  Future<void> addStop(Location stop) async {
     if (_stops.any((existing) => existing.id == stop.id)) return;
     _stops.add(stop);
     _isOptimized = false;
+    _routeError = null;
+    await _persistState();
     notifyListeners();
-    _refreshDirections();
+    await _refreshDirections();
   }
 
-  void removeStop(String id) {
+  Future<void> removeStop(String id) async {
     _stops.removeWhere((stop) => stop.id == id);
     _isOptimized = false;
+    _routeError = null;
+    await _persistState();
     notifyListeners();
-    _refreshDirections();
+    await _refreshDirections();
   }
 
-  void toggleVisited(String id) {
+  Future<void> toggleVisited(String id) async {
     final index = _stops.indexWhere((stop) => stop.id == id);
     if (index == -1) return;
 
     _stops[index] = _stops[index].copyWith(
       visited: !_stops[index].visited,
     );
+    await _persistState();
     notifyListeners();
-    _refreshDirections();
+    await _refreshDirections();
   }
 
-  void reorderStops(int oldIndex, int newIndex) {
+  Future<void> reorderStops(int oldIndex, int newIndex) async {
     if (newIndex > oldIndex) {
       newIndex -= 1;
     }
 
-    final Location item = _stops.removeAt(oldIndex);
+    final item = _stops.removeAt(oldIndex);
     _stops.insert(newIndex, item);
     _isOptimized = false;
+    await _persistState();
     notifyListeners();
-    _refreshDirections();
+    await _refreshDirections();
   }
 
-  void optimizeRoute() {
+  Future<void> optimizeRoute() async {
     if (_stops.isEmpty) return;
 
-    final optimized = RouteOptimizer.optimize(_home, _stops);
+    final optimized = _optimizeRoute(_home, _stops);
     _stops
       ..clear()
       ..addAll(optimized);
     _isOptimized = true;
+    await _persistState();
     notifyListeners();
-    _refreshDirections();
+    await _refreshDirections();
   }
 
-  void clearStops() {
+  Future<void> clearStops() async {
     _stops.clear();
     _isOptimized = false;
     _routePolylines = {};
@@ -182,19 +231,39 @@ class RouteProvider extends ChangeNotifier {
     _routeDistanceMeters = 0;
     _routeDurationSeconds = 0;
     _routeError = null;
+    await StorageService.clearRoute();
     notifyListeners();
+  }
+
+  Future<void> _persistState() async {
+    await Future.wait([
+      StorageService.saveHome(_home),
+      StorageService.saveStops(_stops),
+      StorageService.saveRouteSnapshot(
+        RouteSnapshot(
+          home: _home,
+          stops: _stops,
+          isOptimized: _isOptimized,
+          routeApiStatus: _routeApiStatus,
+          routePointCount: _routePointCount,
+          routeDistanceMeters: _routeDistanceMeters,
+          routeDurationSeconds: _routeDurationSeconds,
+        ),
+      ),
+    ]);
   }
 
   Future<void> _refreshDirections() async {
     if (_stops.isEmpty) {
       _usingDirections = false;
-      _routeApiStatus = 'UNKNOWN';
+      _routeApiStatus = 'EMPTY';
       _routePointCount = 0;
       _routePolylines = {};
       _routeSegmentInfo = [];
       _routeDistanceMeters = 0;
       _routeDurationSeconds = 0;
       _routeError = null;
+      await _persistState();
       notifyListeners();
       return;
     }
@@ -205,23 +274,20 @@ class RouteProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final List<Location> segmentPoints = [_home, ..._stops, _home];
-      final List<Polyline> newPolylines = [];
-      int totalDistance = 0;
-      int totalDuration = 0;
+      final segmentPoints = [_home, ..._stops, _home];
+      final newPolylines = <Polyline>[];
+      final newSegmentInfo = <RouteSegmentInfo>[];
+      var totalDistance = 0;
+      var totalDuration = 0;
+      var totalPointCount = 0;
 
-      int totalPointCount = 0;
-      final List<RouteSegmentInfo> newSegmentInfo = [];
       for (var i = 0; i < segmentPoints.length - 1; i++) {
         final origin = segmentPoints[i];
         final destination = segmentPoints[i + 1];
-        print('[RouteProvider] Segment $i origin=${origin.name} (${origin.latitude},${origin.longitude}) destination=${destination.name} (${destination.latitude},${destination.longitude})');
         final directions = await _directionsService.requestDirections(origin, destination);
 
-        print('[RouteProvider] Segment $i | success=${directions.success} | apiStatus=${directions.apiStatus} | points=${directions.points.length}');
-
         if (!directions.success) {
-          _routeError = directions.errorMessage ?? 'Failed to load route directions.';
+          _routeError = directions.errorMessage ?? _friendlyDirectionsError(directions.apiStatus);
           _routeApiStatus = directions.apiStatus;
           break;
         }
@@ -230,20 +296,12 @@ class RouteProvider extends ChangeNotifier {
         totalDuration += directions.durationSeconds;
         totalPointCount += directions.points.length;
 
-        final bool originDestOnly = directions.points.length <= 2;
-        final String sourceType =
-            originDestOnly ? 'origin/destination only' : 'road geometry';
-
         final polyline = Polyline(
           polylineId: PolylineId('segment_$i'),
           points: directions.points,
           color: Colors.blueAccent,
           width: 5,
         );
-
-        if (polyline.points.length <= 2) {
-          print('[RouteProvider] WARNING: Straight-line segment $i (${polyline.points.length} pts)');
-        }
 
         newPolylines.add(polyline);
         newSegmentInfo.add(RouteSegmentInfo(
@@ -252,7 +310,7 @@ class RouteProvider extends ChangeNotifier {
           firstPoint: directions.points.first,
           secondPoint: directions.points.length > 1 ? directions.points[1] : null,
           lastPoint: directions.points.last,
-          sourceType: sourceType,
+          sourceType: directions.points.length <= 2 ? 'origin/destination only' : 'road geometry',
         ));
       }
 
@@ -264,16 +322,14 @@ class RouteProvider extends ChangeNotifier {
         _routeDurationSeconds = totalDuration;
         _routePointCount = totalPointCount;
         _routeApiStatus = 'OK';
-        print('[RouteProvider] Route complete: ${segmentPoints.length - 1} segments, $totalPointCount total points.');
       } else {
         _usingDirections = false;
         _routePolylines = {};
         _routeSegmentInfo = [];
         _routePointCount = 0;
-        if (_routeError != null) {
-          print('[RouteProvider] Directions API failed: $_routeError');
-        }
       }
+
+      await _persistState();
     } catch (error) {
       _routeError = 'Unable to load directions.';
       _usingDirections = false;
@@ -281,12 +337,92 @@ class RouteProvider extends ChangeNotifier {
       _routePointCount = 0;
       _routeSegmentInfo = [];
       _routePolylines = {};
-      print('[RouteProvider] Exception refreshing directions: $error');
+      if (kDebugMode) {
+        debugPrint('[RouteProvider] Exception refreshing directions: $error');
+      }
     } finally {
       _isRouting = false;
       notifyListeners();
     }
   }
+
+  String _friendlyDirectionsError(String status) {
+    if (status == 'ZERO_RESULTS') {
+      return 'No driving route was found for this trip.';
+    }
+    return 'Unable to load directions right now.';
+  }
+
+  double _estimateDistance() {
+    var totalDistance = 0.0;
+    var current = _home;
+    for (final stop in _stops) {
+      totalDistance += _distanceBetween(
+        current.latitude,
+        current.longitude,
+        stop.latitude,
+        stop.longitude,
+      );
+      current = stop;
+    }
+    totalDistance += _distanceBetween(
+      current.latitude,
+      current.longitude,
+      _home.latitude,
+      _home.longitude,
+    );
+    return totalDistance;
+  }
+
+  List<Location> _optimizeRoute(Location home, List<Location> destinations) {
+    if (destinations.length <= 1) {
+      return List<Location>.from(destinations);
+    }
+
+    final unvisited = List<Location>.from(destinations);
+    final optimizedRoute = <Location>[];
+    var current = home;
+
+    while (unvisited.isNotEmpty) {
+      var nearest = unvisited.first;
+      var minDistance = double.infinity;
+      var nearestIndex = 0;
+
+      for (var i = 0; i < unvisited.length; i++) {
+        final distance = _distanceBetween(
+          current.latitude,
+          current.longitude,
+          unvisited[i].latitude,
+          unvisited[i].longitude,
+        );
+        if (distance < minDistance) {
+          minDistance = distance;
+          nearest = unvisited[i];
+          nearestIndex = i;
+        }
+      }
+
+      optimizedRoute.add(nearest);
+      current = nearest;
+      unvisited.removeAt(nearestIndex);
+    }
+
+    return optimizedRoute;
+  }
+
+  double _distanceBetween(double lat1, double lon1, double lat2, double lon2) {
+    const earthRadiusKm = 6371.0;
+    final dLat = _degreesToRadians(lat2 - lat1);
+    final dLon = _degreesToRadians(lon2 - lon1);
+    final lat1Rad = _degreesToRadians(lat1);
+    final lat2Rad = _degreesToRadians(lat2);
+    final a = (sin(dLat / 2) * sin(dLat / 2)) +
+        (sin(dLon / 2) * sin(dLon / 2) * cos(lat1Rad) * cos(lat2Rad));
+    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
+
+  double _degreesToRadians(double degrees) => degrees * pi / 180.0;
 }
 
 class RouteSegmentInfo {

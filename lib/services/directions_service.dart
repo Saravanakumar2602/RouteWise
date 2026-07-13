@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
-import '../services/js_util.dart' as js_util;
 
 import '../models/location.dart';
 
@@ -39,77 +38,9 @@ class DirectionsService {
         '${origin.latitude},${origin.longitude}->${destination.latitude},${destination.longitude}';
     if (_cache.containsKey(cacheKey)) return _cache[cacheKey]!;
 
-    final result = kIsWeb
-        ? await _webRequest(origin, destination)
-        : await _restRequest(origin, destination);
+    final result = await _restRequest(origin, destination);
     _cache[cacheKey] = result;
     return result;
-  }
-
-  // ── Web: JS bridge in index.html → Promise → Dart Future ──────────────────
-
-  Future<DirectionsResponse> _webRequest(
-      Location origin, Location destination) async {
-    try {
-      final fn = js_util.getProperty<Object>(
-          js_util.globalThis, 'routewise_getDirections');
-
-      final promise = js_util.callMethod<Object>(fn, 'call', [
-        js_util.globalThis,
-        origin.latitude,
-        origin.longitude,
-        destination.latitude,
-        destination.longitude,
-      ]);
-
-      final String jsonStr =
-          await js_util.promiseToFuture<String>(promise);
-
-      final Map<String, dynamic> data =
-          jsonDecode(jsonStr) as Map<String, dynamic>;
-
-      if (data['success'] != true) {
-        return DirectionsResponse(
-          success: false,
-          distanceMeters: 0,
-          durationSeconds: 0,
-          points: [],
-          apiStatus: data['status'] as String? ?? 'UNKNOWN',
-          errorMessage: 'JS DirectionsService: ${data['status']}',
-        );
-      }
-
-      final rawPoints = data['points'] as List<dynamic>;
-      final points = rawPoints.map((p) {
-        final pair = p as List<dynamic>;
-        return LatLng((pair[0] as num).toDouble(), (pair[1] as num).toDouble());
-      }).toList();
-
-      print(
-          '[WebDirectionsService] ${origin.name} -> ${destination.name} | points=${points.length}');
-      if (points.length < 20) {
-        print('[GEO-PROOF] *** Road geometry missing *** (${points.length} pts)');
-      } else if (points.length > 50) {
-        print('[GEO-PROOF] *** Road geometry present *** (${points.length} pts)');
-      }
-
-      return DirectionsResponse(
-        success: true,
-        distanceMeters: (data['distanceMeters'] as num).toInt(),
-        durationSeconds: (data['durationSeconds'] as num).toInt(),
-        points: points,
-        apiStatus: 'OK',
-      );
-    } catch (e) {
-      return DirectionsResponse(
-        success: false,
-        distanceMeters: 0,
-        durationSeconds: 0,
-        points: [],
-        apiStatus: 'ERROR',
-        errorMessage: e.toString(),
-      );
-    }
   }
 
   // ── Mobile: REST Directions API ────────────────────────────────────────────
@@ -136,7 +67,9 @@ class DirectionsService {
           durationSeconds: 0,
           points: [],
           apiStatus: apiStatus,
-          errorMessage: body['error_message'] as String? ?? apiStatus,
+          errorMessage: apiStatus == 'ZERO_RESULTS'
+              ? 'No driving route was found for this trip.'
+              : body['error_message'] as String? ?? apiStatus,
         );
       }
 
