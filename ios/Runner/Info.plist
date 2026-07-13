@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>RouteWise needs location access to pinpoint your starting home base.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>RouteWise needs background location access to compute routes.</string>
 </dict>
 </plist>

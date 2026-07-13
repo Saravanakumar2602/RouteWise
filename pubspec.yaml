@@ -20,13 +20,13 @@ dependencies:
   # Future Google Maps & Location Integration
   google_maps_flutter: ^2.6.2
   geolocator: ^11.0.0
-  http: ^0.13.6
+  http: ^1.2.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   shared_preferences: ^2.2.0
 
   # Supabase
-  supabase_flutter: ^1.10.25
+  supabase_flutter: ^2.16.0
 
 dev_dependencies:
   flutter_test:
