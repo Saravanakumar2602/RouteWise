@@ -32,6 +32,79 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
+  Future<void> _showHomeChoiceDialog(BuildContext context) async {
+    final provider = Provider.of<RouteProvider>(context, listen: false);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          icon: const Icon(Icons.home_outlined, size: 40, color: AppColors.homeMarker),
+          title: const Text('Set Home Location'),
+          content: const Text(
+            'To start optimizing routes, please set your starting home location.',
+            textAlign: TextAlign.center,
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actionsOverflowButtonSpacing: 8,
+          actions: [
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(220, 44),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.gps_fixed),
+              label: const Text('Use Current Location'),
+              onPressed: () async {
+                Navigator.of(context).pop(); // Close choice dialog
+                
+                // Show loading indicator
+                showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (context) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+
+                final success = await provider.setHomeToCurrentLocation();
+                
+                if (mounted) {
+                  Navigator.of(context).pop(); // Close loading indicator
+                  ScaffoldMessenger.of(context).clearSnackBars();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(success ? 'Home updated from current location.' : 'Unable to get current location.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                  if (!success) {
+                    // Reopen search dialog on failure so they can type it
+                    _showAddLocationDialog(context, isSettingHome: true);
+                  }
+                }
+              },
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(220, 44),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.search),
+              label: const Text('Type & Search Address'),
+              onPressed: () {
+                Navigator.of(context).pop(); // Close choice dialog
+                _showAddLocationDialog(context, isSettingHome: true);
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _showAddLocationDialog(BuildContext context, {bool isSettingHome = false}) async {
     final result = await showDialog<Location>(
       context: context,
@@ -42,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       final provider = Provider.of<RouteProvider>(context, listen: false);
       if (isSettingHome) {
         await provider.updateHome(result);
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Home location updated successfully!'),
@@ -50,6 +124,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         );
       } else {
         await provider.addStop(result);
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('"${result.name}" added to route stops.'),
@@ -136,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             _homePromptShown = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
-                _showAddLocationDialog(context, isSettingHome: true);
+                _showHomeChoiceDialog(context);
               }
             });
           }
@@ -205,9 +280,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 icon: const Icon(Icons.gps_fixed, size: 14, color: AppColors.primary),
                                 label: const Text('Use Current', style: TextStyle(fontSize: 12, color: AppColors.primary)),
                                 onPressed: () async {
+                                  // Show loading indicator
+                                  showDialog<void>(
+                                    context: context,
+                                    barrierDismissible: false,
+                                    builder: (context) => const Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  );
+
                                   final provider = Provider.of<RouteProvider>(context, listen: false);
                                   final success = await provider.setHomeToCurrentLocation();
+                                  
                                   if (mounted) {
+                                    Navigator.of(context).pop(); // Close loading indicator
+                                    ScaffoldMessenger.of(context).clearSnackBars();
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(success ? 'Home updated from current location.' : 'Unable to get current location.'),
@@ -303,6 +390,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             ),
                             onPressed: () {
                               provider.optimizeRoute();
+                              ScaffoldMessenger.of(context).clearSnackBars();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('Route optimized! Home-to-Home route created.'),
