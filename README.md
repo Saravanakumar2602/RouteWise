@@ -6,7 +6,7 @@ It implements a modern **Material 3 Design System** with dynamic dark mode styli
 
 ---
 
-## 🏗️ Project Architecture (Clean Architecture)
+##  Project Architecture (Clean Architecture)
 
 The project structure is organized cleanly to separate data, logic, and presentation concerns:
 
@@ -37,7 +37,7 @@ e:\Saravana\RouteWise\
 
 ---
 
-## ⚡ Key Features
+##  Key Features
 
 1. **Intelligent Route Optimization (TSP)**:
    - For **8 or fewer stops**, runs an exact **Brute Force Solver** with path pruning to guarantee the global optimum (absolute shortest travel distance).
@@ -53,7 +53,7 @@ e:\Saravana\RouteWise\
 
 ---
 
-## 🚀 Setup & Execution Guide
+##  Setup & Execution Guide
 
 Follow these steps to run the application on your computer:
 
@@ -89,7 +89,7 @@ flutter run
 
 ---
 
-## 🗺️ Future Google Maps & Geolocator Configuration
+##  Future Google Maps & Geolocator Configuration
 
 To transition from our interactive vector map visualizer to native Google Maps, follow these guidelines:
 
