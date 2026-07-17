@@ -6,7 +6,7 @@ It implements a modern **Material 3 Design System** with dynamic dark mode styli
 
 ---
 
-## 🏗️ Project Architecture (Clean Architecture)
+##  Project Architecture (Clean Architecture)
 
 The project structure is organized cleanly to separate models, user interface presentation layers, and services:
 
@@ -53,7 +53,7 @@ RouteWise/
 
 ---
 
-## ⚡ Key Features
+##  Key Features
 
 1. **Intelligent Route Optimization (TSP)**:
    - Evaluates coordinate structures to determine the shortest round-trip path.
@@ -75,7 +75,7 @@ RouteWise/
 
 ---
 
-## 🚀 Setup & Execution Guide
+##  Setup & Execution Guide
 
 Follow these steps to run the application on your computer:
 
@@ -103,7 +103,11 @@ flutter run
 
 ---
 
+<<<<<<< HEAD
 ## 🗺️ Google Maps, Directions, & Places Configurations
+=======
+##  Future Google Maps & Geolocator Configuration
+>>>>>>> 312417dc8b77dfadf80f87a8541deb85548c586b
 
 To activate maps rendering and location autocompletes, configure the Google Maps API Keys:
 
