@@ -38,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           icon: const Icon(Icons.home_outlined, size: 40, color: AppColors.homeMarker),
@@ -58,13 +58,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               icon: const Icon(Icons.gps_fixed),
               label: const Text('Use Current Location'),
               onPressed: () async {
-                Navigator.of(context).pop(); // Close choice dialog
+                Navigator.of(dialogContext).pop(); // Close choice dialog
                 
                 // Show loading indicator
                 showDialog<void>(
                   context: context,
                   barrierDismissible: false,
-                  builder: (context) => const Center(
+                  builder: (loadingContext) => const Center(
                     child: CircularProgressIndicator(),
                   ),
                 );
@@ -95,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               icon: const Icon(Icons.search),
               label: const Text('Type & Search Address'),
               onPressed: () {
-                Navigator.of(context).pop(); // Close choice dialog
+                Navigator.of(dialogContext).pop(); // Close choice dialog
                 _showAddLocationDialog(context, isSettingHome: true);
               },
             ),

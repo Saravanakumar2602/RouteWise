@@ -103,7 +103,7 @@ flutter run
 
 ---
 
-## 🗺️ Google Maps, Directions, & Places Configurations
+## Google Maps, Directions, & Places Configuration
 
 To activate maps rendering and location autocompletes, configure the Google Maps API Keys:
 
