@@ -2,37 +2,53 @@
 
 A premium, modern route optimization and planning application built using **Flutter and Dart**. RouteWise helps users visit multiple locations in the most mathematically efficient order and return home safely.
 
-It implements a modern **Material 3 Design System** with dynamic dark mode styling, a custom vector topology route visualizer, and a Traveling Salesperson Problem (TSP) solver.
+It implements a modern **Material 3 Design System** with dynamic dark mode styling, a native **Google Maps** integration for interactive routing, and a **Traveling Salesperson Problem (TSP)** solver.
 
 ---
 
 ## 🏗️ Project Architecture (Clean Architecture)
 
-The project structure is organized cleanly to separate data, logic, and presentation concerns:
+The project structure is organized cleanly to separate models, user interface presentation layers, and services:
 
 ```
-e:\Saravana\RouteWise\
+RouteWise/
 ├── pubspec.yaml                 # Packages, assets, and project dependencies
 ├── analysis_options.yaml        # Static analyzer & linter configurations
-├── README.md                    # Setup, running, and maps API integration guide
-└── lib\
-    ├── main.dart                # Application bootstrap and ChangeNotifier setup
-    ├── models\
-    │   └── destination.dart     # Destination data class (Entity)
-    ├── services\
-    │   ├── route_provider.dart  # Application State Manager (ChangeNotifier)
-    │   ├── route_optimizer.dart # Mathematical TSP solver (Nearest Neighbor & Brute Force)
-    │   └── location_service.dart# Location service stubs & geocoder fallback
-    ├── screens\
-    │   └── home_screen.dart     # Main dashboard interface
-    ├── widgets\
-    │   ├── destination_card.dart# Customizable route node card
-    │   ├── route_timeline.dart  # Vertical timeline step overview
-    │   ├── route_map_painter.dart# Custom Painter vector topology visualizer
-    │   └── add_destination_dialog.dart # Premium input form for adding stops
-    └── utils\
-        ├── constants.dart       # Styles, colors, gradients, spacing tokens
-        └── theme.dart           # Custom Light/Dark Material 3 theme configurations
+├── README.md                    # Setup, running, and API configuration guide
+└── lib/
+    ├── main.dart                # Application bootstrap, initialization, and Provider setup
+    ├── models/
+    │   ├── location.dart        # Location data class representing home base & route stops
+    │   ├── place_suggestion.dart# Suggestion entity for address autocomplete search
+    │   └── route_snapshot.dart  # Data class representing the state of the active route
+    ├── screens/
+    │   └── home_screen.dart     # Central dashboard layout containing the multi-tab interface
+    ├── services/
+    │   ├── directions_service.dart # Feeds road coordinates, distance & duration from Google Directions API
+    │   ├── geocoding_service.dart  # Translates coordinate points to user-friendly addresses
+    │   ├── js_util.dart            # JavaScript interop helper utilities for web platform
+    │   ├── js_util_stub.dart       # VM stub fallback for JS-interop
+    │   ├── local_storage_service.dart # Local storage boundary interface
+    │   ├── local_storage_service_stub.dart # Platform stub for local persistence fallback
+    │   ├── local_storage_service_web.dart  # Web local storage implementation layer
+    │   ├── location_search_service.dart    # Search service hooks for location lookup
+    │   ├── location_service.dart   # GPS coordinates retrieval and geocoding fallback
+    │   ├── map_service.dart        # Computes Google Map marker sets and fit bounds
+    │   ├── maps_service.dart       # Platform-agnostic map settings wrapper
+    │   ├── places_service.dart     # Auto-suggests location queries via Google Places API
+    │   ├── route_optimizer.dart    # Math solver for TSP (Nearest Neighbor heuristic)
+    │   ├── route_provider.dart     # Central state coordinator and notifier
+    │   ├── storage_service.dart    # Configures Hive key-value cache box
+    │   └── supabase_service.dart   # Remote user login sessions and route tables synchronizations
+    ├── utils/
+    │   ├── constants.dart       # Theme metrics, custom gradients, colors, padding constants
+    │   └── theme.dart           # Light/Dark scheme configurations
+    └── widgets/
+        ├── add_location_dialog.dart # Address search form dialog with Places autocomplete
+        ├── google_map_widget.dart   # Native Google Maps view drawing route legs and markers
+        ├── location_card.dart       # Reorderable widget to check off/delete route stops
+        ├── route_map_painter.dart   # Custom Painter topological visualizer canvas
+        └── route_timeline.dart      # Vertically ordered route timeline stepper
 ```
 
 ---
@@ -40,16 +56,22 @@ e:\Saravana\RouteWise\
 ## ⚡ Key Features
 
 1. **Intelligent Route Optimization (TSP)**:
-   - For **8 or fewer stops**, runs an exact **Brute Force Solver** with path pruning to guarantee the global optimum (absolute shortest travel distance).
-   - For **9+ stops**, falls back to a fast **Nearest Neighbor Heuristic** solver ($O(N^2)$) to keep the app responsive.
-2. **Interactive Route Topology Visualizer**:
-   - projects relative lat/long coordinates onto a scaled grid.
-   - Displays markers for Home Base, Pending Stops, and Visited Stops.
-   - Draws path lines with motion indicator arrows and a dashed line mapping the final return leg back to home base.
+   - Evaluates coordinate structures to determine the shortest round-trip path.
+   - Utilizes a fast **Nearest Neighbor Heuristic** algorithm ($O(N^2)$) to compute high-efficiency route sequences instantly, keeping the UI highly responsive.
+2. **Google Maps Interactive Routing**:
+   - Renders routes directly onto a native Google Map container.
+   - Marks positions clearly: **Home Base** (red/house icon), **Pending Stops** (blue markers), and **Visited Stops** (greyed-out indicators).
+   - Generates route path polyline lines highlighting direction flow.
 3. **Flexible Sequencing**:
-   - Drag and drop stops in the **Stops** tab to adjust orders manually, or click **Optimize** to let the math engine compute the best flow.
-4. **Dynamic Dark/Light Mode**:
-   - Built-in toggles styling high-fidelity backgrounds, elevations, and text readability parameters.
+   - Supports manual drag-and-drop sequencing in the **Stops** panel via `ReorderableListView` or automated mathematical path recalculation via the **Optimize** engine.
+4. **Local Database Caching (Hive)**:
+   - Integrates Hive storage caching for offline data persistence.
+   - Saves home location coordinates, designated destination lists, and routing metrics automatically.
+5. **Supabase Cloud Sync & Authentication Ready**:
+   - Native integration with Supabase authentication (Sign Up, Sign In, Sign Out, session management).
+   - Pre-configured schemas for pushing/pulling optimized paths directly from remote DB tables (`routes` and `stops`).
+6. **Dynamic Theme Controller**:
+   - Modern Material 3 look-and-feel with a dark mode toggler that updates backgrounds, text colors, and shadows globally.
 
 ---
 
@@ -67,21 +89,13 @@ If you do not have Flutter installed on your computer:
    flutter doctor
    ```
 
-### Step 2: Initialize Platform Packages
-Since we created only the source files under `lib/`, you must generate the runner platforms (Android, iOS, Web, Windows) by running the following command in the project root:
-```powershell
-cd e:\Saravana\RouteWise
-flutter create .
-```
-*Note: This command will not overwrite your `lib/` directory or `pubspec.yaml`, it will only add the native wrapper files.*
-
-### Step 3: Fetch Dependencies
+### Step 2: Fetch Dependencies
 Verify packages are retrieved:
 ```bash
 flutter pub get
 ```
 
-### Step 4: Run the App
+### Step 3: Run the App
 Launch the app on web browser (Chrome) or connected device:
 ```bash
 flutter run
@@ -89,20 +103,20 @@ flutter run
 
 ---
 
-## 🗺️ Future Google Maps & Geolocator Configuration
+## 🗺️ Google Maps, Directions, & Places Configurations
 
-To transition from our interactive vector map visualizer to native Google Maps, follow these guidelines:
+To activate maps rendering and location autocompletes, configure the Google Maps API Keys:
 
-### 1. Enable Packages in `pubspec.yaml`
-We have already pre-configured `google_maps_flutter` and `geolocator` in your dependencies:
-```yaml
-dependencies:
-  google_maps_flutter: ^2.6.2
-  geolocator: ^11.0.0
-```
+### 1. Client-Side API Key Setup
+The API key used by the services inside the application is configured at:
+* [DirectionsService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/directions_service.dart#L29)
+* [GeocodingService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/geocoding_service.dart#L7)
+* [PlacesService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/places_service.dart#L10)
+
+Make sure you replace these with your valid Google Maps Platform API Key (with Directions API, Geocoding API, and Places API enabled).
 
 ### 2. Configure Android API Key
-Open `android/app/src/main/AndroidManifest.xml` (created in Step 2) and insert your Google Maps API Key within the `<application>` tag:
+Open [AndroidManifest.xml](file:///c:/Saravanakumar G/Projects/RouteWise/android/app/src/main/AndroidManifest.xml) and insert your Google Maps API Key within the `<application>` tag:
 ```xml
 <meta-data android:name="com.google.android.geo.API_KEY"
            android:value="YOUR_ANDROID_API_KEY_HERE"/>
@@ -115,26 +129,8 @@ Also, add location permissions inside `<manifest>`:
 ```
 
 ### 3. Configure iOS API Key
-Open `ios/Runner/AppDelegate.swift` and configure the GMSServices API Key before launching:
-```swift
-import UIKit
-import Flutter
-import GoogleMaps // Add this
-
-@UIApplicationMain
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GMSServices.provideAPIKey("YOUR_IOS_API_KEY_HERE") // Add this line
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
-```
-
-Also, open `ios/Runner/Info.plist` and add permission descriptions:
+Open your native iOS runner files and set up permissions.
+Open [Info.plist](file:///c:/Saravanakumar G/Projects/RouteWise/ios/Runner/Info.plist) and add permission descriptions:
 ```xml
 <key>NSLocationWhenInUseUsageDescription</key>
 <string>RouteWise needs location access to pinpoint your starting home base.</string>
@@ -142,15 +138,21 @@ Also, open `ios/Runner/Info.plist` and add permission descriptions:
 <string>RouteWise needs background location access to compute routes.</string>
 ```
 
-### 4. Swap Widget for Map rendering
-Inside `lib/screens/home_screen.dart`, replace the `CustomPaint` widget with the `GoogleMap` widget:
-```dart
-GoogleMap(
-  initialCameraPosition: CameraPosition(
-    target: LatLng(home.latitude, home.longitude),
-    zoom: 12,
-  ),
-  markers: _buildGoogleMapsMarkers(home, activeRoute),
-  polylines: _buildGoogleMapsPolylines(home, activeRoute),
-)
+Also, in your `AppDelegate` file, initialize the API key before launching:
+```swift
+import UIKit
+import Flutter
+import GoogleMaps
+
+@UIApplicationMain
+@objc class AppDelegate: FlutterAppDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    GMSServices.provideAPIKey("YOUR_IOS_API_KEY_HERE")
+    GeneratedPluginRegistrant.register(with: self)
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
 ```
