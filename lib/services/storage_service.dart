@@ -103,4 +103,22 @@ class StorageService {
       _storageBox.delete(_routeKey),
     ]);
   }
+
+  static const String _settingsKey = 'journey_settings';
+
+  static Future<void> saveJourneySettings(Map<String, dynamic> settingsMap) async {
+    await _storageBox.put(_settingsKey, jsonEncode(settingsMap));
+  }
+
+  static Future<Map<String, dynamic>?> loadJourneySettings() async {
+    final value = _storageBox.get(_settingsKey);
+    if (value is! String || value.isEmpty) {
+      return null;
+    }
+    try {
+      return jsonDecode(value) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
 }

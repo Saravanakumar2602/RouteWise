@@ -1,17 +1,24 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../models/location.dart';
 import '../models/route_snapshot.dart';
 import '../models/journey_state.dart';
+import '../models/journey_settings.dart';
 import 'directions_service.dart';
 import 'location_service.dart';
 import 'maps_service.dart';
 import 'storage_service.dart';
 import 'journey_service.dart';
+import 'voice_guidance_service.dart';
+import 'location_tracker_service.dart';
+import 'arrival_service.dart';
 
 class RouteProvider extends ChangeNotifier {
   RouteProvider()
@@ -22,6 +29,12 @@ class RouteProvider extends ChangeNotifier {
 
   final LocationService _locationService;
   final DirectionsService _directionsService;
+  final LocationTrackerService _locationTrackerService = LocationTrackerService();
+  final ArrivalService _arrivalService = ArrivalService();
+  final VoiceGuidanceService _voiceGuidanceService = VoiceGuidanceService();
+
+  StreamSubscription<Position>? _trackerSubscription;
+  StreamSubscription<String>? _trackerErrorSubscription;
 
   static final Location _fallbackHome = Location(
     id: 'unset_home',
@@ -45,6 +58,24 @@ class RouteProvider extends ChangeNotifier {
   Set<Polyline> _routePolylines = {};
   List<RouteSegmentInfo> _routeSegmentInfo = [];
   JourneyState _journeyState = const JourneyState();
+
+  JourneySettings _journeySettings = const JourneySettings();
+  Position? _currentPosition;
+  double _liveSpeed = 0.0;
+  double _gpsAccuracy = 0.0;
+  double _distanceToDestination = 0.0;
+  DateTime? _estimatedArrivalTime;
+  bool _hasArrivedAtDestination = false;
+  String? _locationTrackerError;
+
+  JourneySettings get journeySettings => _journeySettings;
+  Position? get currentPosition => _currentPosition;
+  double get liveSpeed => _liveSpeed;
+  double get gpsAccuracy => _gpsAccuracy;
+  double get distanceToDestination => _distanceToDestination;
+  DateTime? get estimatedArrivalTime => _estimatedArrivalTime;
+  bool get hasArrivedAtDestination => _hasArrivedAtDestination;
+  String? get locationTrackerError => _locationTrackerError;
 
   Location get home => _home;
   List<Location> get stops => List.unmodifiable(_stops);
@@ -105,11 +136,21 @@ class RouteProvider extends ChangeNotifier {
     }
 
     _initialized = true;
+
+    final savedSettings = await StorageService.loadJourneySettings();
+    if (savedSettings != null) {
+      _journeySettings = JourneySettings.fromMap(savedSettings);
+    }
+    _arrivalService.updateRadius(_journeySettings.arrivalRadius);
+    _voiceGuidanceService.updateSettings(enabled: _journeySettings.voiceGuidance);
     
     await JourneyService.initialize();
     final savedJourney = await JourneyService.loadJourneyState();
     if (savedJourney != null) {
       _journeyState = savedJourney;
+      if (_journeyState.isJourneyActive) {
+        _startLocationTracking();
+      }
     }
 
     notifyListeners();
@@ -459,6 +500,10 @@ class RouteProvider extends ChangeNotifier {
       estimatedRemainingDistance: _calculateRemainingDistance(0),
     );
 
+    _hasArrivedAtDestination = false;
+    _arrivalService.resetForNewStop();
+    _startLocationTracking();
+
     await _persistState();
     notifyListeners();
     await _refreshDirections();
@@ -489,6 +534,9 @@ class RouteProvider extends ChangeNotifier {
     final newTotalDistance = _journeyState.totalDistance + distanceStep;
     final nextIndex = currentIndex + 1;
 
+    _hasArrivedAtDestination = false;
+    _arrivalService.resetForNewStop();
+
     if (nextIndex < _stops.length) {
       _journeyState = _journeyState.copyWith(
         currentStopIndex: nextIndex,
@@ -513,6 +561,7 @@ class RouteProvider extends ChangeNotifier {
           _home.longitude,
         ),
       );
+      _stopLocationTracking();
     }
 
     await _persistState();
@@ -532,12 +581,23 @@ class RouteProvider extends ChangeNotifier {
     remainingStopsList.remove(skippedStop);
     remainingStopsList.add(skippedStop);
     
-    final startLocation = currentIndex == 0 ? _home : _stops[currentIndex - 1];
+    final startLocation = _currentPosition != null
+        ? Location(
+            id: 'current_position_temp',
+            name: 'Current Location',
+            latitude: _currentPosition!.latitude,
+            longitude: _currentPosition!.longitude,
+          )
+        : (currentIndex == 0 ? _home : _stops[currentIndex - 1]);
+        
     final reoptimizedRemaining = _optimizeRoute(startLocation, remainingStopsList);
     
     _stops.removeRange(currentIndex, _stops.length);
     _stops.addAll(reoptimizedRemaining);
     
+    _hasArrivedAtDestination = false;
+    _arrivalService.resetForNewStop();
+
     _journeyState = _journeyState.copyWith(
       currentDestination: _stops[currentIndex],
       remainingStops: List<Location>.from(_stops.sublist(currentIndex)),
@@ -554,9 +614,133 @@ class RouteProvider extends ChangeNotifier {
     for (var i = 0; i < _stops.length; i++) {
       _stops[i] = _stops[i].copyWith(visited: false);
     }
+    _hasArrivedAtDestination = false;
+    _stopLocationTracking();
     await _persistState();
     notifyListeners();
     await _refreshDirections();
+  }
+
+  void _startLocationTracking() {
+    _trackerSubscription?.cancel();
+    _trackerErrorSubscription?.cancel();
+
+    _arrivalService.updateRadius(_journeySettings.arrivalRadius);
+    _voiceGuidanceService.updateSettings(enabled: _journeySettings.voiceGuidance);
+
+    if (_journeySettings.keepScreenAwake) {
+      WakelockPlus.enable().catchError((_) {});
+    } else {
+      WakelockPlus.disable().catchError((_) {});
+    }
+
+    _locationTrackerService.startTracking(
+      accuracyLevel: _journeySettings.locationAccuracy,
+    );
+
+    _trackerSubscription = _locationTrackerService.positionStream.listen((Position position) {
+      _onLocationUpdated(position);
+    });
+
+    _trackerErrorSubscription = _locationTrackerService.errorStream.listen((String error) {
+      _onLocationError(error);
+    });
+  }
+
+  void _stopLocationTracking() {
+    _trackerSubscription?.cancel();
+    _trackerSubscription = null;
+    _trackerErrorSubscription?.cancel();
+    _trackerErrorSubscription = null;
+    _locationTrackerService.stopTracking();
+    _currentPosition = null;
+    _liveSpeed = 0.0;
+    _gpsAccuracy = 0.0;
+    _estimatedArrivalTime = null;
+    WakelockPlus.disable().catchError((_) {});
+  }
+
+  void _onLocationUpdated(Position position) {
+    _currentPosition = position;
+    _liveSpeed = position.speed * 3.6; // Convert m/s to km/h
+    _gpsAccuracy = position.accuracy;
+
+    final dest = _journeyState.currentDestination;
+    if (dest != null) {
+      // Calculate distance to current destination
+      final dist = Geolocator.distanceBetween(
+        position.latitude,
+        position.longitude,
+        dest.latitude,
+        dest.longitude,
+      );
+      _distanceToDestination = dist;
+
+      // Calculate ETA
+      final speed = position.speed > 0.5 ? position.speed : 8.33; // Default 30 km/h average speed
+      final timeNeededSeconds = _distanceToDestination / speed;
+      _estimatedArrivalTime = DateTime.now().add(Duration(seconds: timeNeededSeconds.toInt()));
+
+      // Run arrival detection
+      if (!dest.visited) {
+        _arrivalService.checkArrival(
+          currentPosition: position,
+          destination: dest,
+          onArrived: (double distance) {
+            _voiceGuidanceService.speak("You have arrived at ${dest.name}");
+            _hasArrivedAtDestination = true;
+          },
+        );
+      }
+    } else {
+      _distanceToDestination = 0.0;
+      _estimatedArrivalTime = null;
+    }
+
+    notifyListeners();
+  }
+
+  void _onLocationError(String error) {
+    _locationTrackerError = error;
+    notifyListeners();
+  }
+
+  void clearLocationTrackerError() {
+    _locationTrackerError = null;
+    notifyListeners();
+  }
+
+  void dismissArrivalNotification() {
+    _hasArrivedAtDestination = false;
+    notifyListeners();
+  }
+
+  Future<void> updateJourneySettings(JourneySettings settings) async {
+    _journeySettings = settings;
+    _arrivalService.updateRadius(settings.arrivalRadius);
+    _voiceGuidanceService.updateSettings(enabled: settings.voiceGuidance);
+
+    if (_journeyState.isJourneyActive) {
+      _startLocationTracking();
+    } else {
+      if (settings.keepScreenAwake) {
+        WakelockPlus.enable().catchError((_) {});
+      } else {
+        WakelockPlus.disable().catchError((_) {});
+      }
+    }
+
+    await StorageService.saveJourneySettings(settings.toMap());
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _trackerSubscription?.cancel();
+    _trackerErrorSubscription?.cancel();
+    _locationTrackerService.dispose();
+    _voiceGuidanceService.stop();
+    super.dispose();
   }
 
   double _calculateRemainingDistance(int fromStopIndex) {

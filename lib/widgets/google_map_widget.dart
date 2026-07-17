@@ -53,19 +53,31 @@ class _GoogleMapWidgetState extends State<GoogleMapWidget> {
       builder: (context, provider, child) {
         final home = provider.home;
         final stops = provider.stops;
+        final currentLatLng = provider.currentPosition != null
+            ? LatLng(provider.currentPosition!.latitude, provider.currentPosition!.longitude)
+            : null;
         final markers = MapService.buildMarkers(
           home,
           stops,
           activeStopId: provider.journeyState.isJourneyActive && provider.journeyState.currentDestination != null
               ? provider.journeyState.currentDestination!.id
               : null,
+          currentPosition: currentLatLng,
         );
         final polylines = provider.routePolylines;
         final bounds = MapService.computeBounds(home, stops);
 
-        // When controller is ready, animate to bounds.
+        // When controller is ready, animate to bounds or center on user.
         if (_controllerCompleter.isCompleted && _controller != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _moveCameraToBounds(bounds));
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (provider.journeyState.isJourneyActive &&
+                provider.journeySettings.autoCenterMap &&
+                currentLatLng != null) {
+              _controller!.animateCamera(CameraUpdate.newLatLng(currentLatLng));
+            } else {
+              _moveCameraToBounds(bounds);
+            }
+          });
         }
 
         return Stack(

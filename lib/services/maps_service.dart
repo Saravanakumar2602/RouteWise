@@ -4,7 +4,12 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/location.dart';
 
 class MapsService {
-  static Set<Marker> buildMarkers(Location home, List<Location> stops, {String? activeStopId}) {
+  static Set<Marker> buildMarkers(
+    Location home,
+    List<Location> stops, {
+    String? activeStopId,
+    LatLng? currentPosition,
+  }) {
     final markers = <Marker>{};
 
     markers.add(
@@ -15,6 +20,18 @@ class MapsService {
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
       ),
     );
+
+    if (currentPosition != null) {
+      markers.add(
+        Marker(
+          markerId: const MarkerId('current_position'),
+          position: currentPosition,
+          infoWindow: const InfoWindow(title: 'Your Location'),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
+          zIndex: 10,
+        ),
+      );
+    }
 
     for (final stop in stops) {
       double hue;

@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:routewise/models/location.dart';
 import 'package:routewise/models/journey_state.dart';
+import 'package:routewise/models/journey_settings.dart';
 import 'package:routewise/services/route_provider.dart';
 import 'package:routewise/services/journey_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -67,6 +68,45 @@ void main() {
       expect(reconstructed.totalDistance, state.totalDistance);
       expect(reconstructed.estimatedRemainingDistance, state.estimatedRemainingDistance);
       expect(reconstructed.journeyStartTime, state.journeyStartTime);
+    });
+  });
+
+  group('JourneySettings Model Tests', () {
+    test('default constructor creates correct defaults', () {
+      const settings = JourneySettings();
+      expect(settings.arrivalRadius, 50.0);
+      expect(settings.locationAccuracy, 'high');
+      expect(settings.voiceGuidance, isTrue);
+      expect(settings.autoCenterMap, isTrue);
+      expect(settings.keepScreenAwake, isTrue);
+    });
+
+    test('copyWith works correctly', () {
+      const settings = JourneySettings();
+      final updated = settings.copyWith(
+        arrivalRadius: 100.0,
+        voiceGuidance: false,
+      );
+      expect(updated.arrivalRadius, 100.0);
+      expect(updated.locationAccuracy, 'high');
+      expect(updated.voiceGuidance, isFalse);
+    });
+
+    test('toMap and fromMap are consistent', () {
+      const settings = JourneySettings(
+        arrivalRadius: 75.0,
+        locationAccuracy: 'medium',
+        voiceGuidance: false,
+        autoCenterMap: false,
+        keepScreenAwake: false,
+      );
+      final map = settings.toMap();
+      final reconstructed = JourneySettings.fromMap(map);
+      expect(reconstructed.arrivalRadius, 75.0);
+      expect(reconstructed.locationAccuracy, 'medium');
+      expect(reconstructed.voiceGuidance, isFalse);
+      expect(reconstructed.autoCenterMap, isFalse);
+      expect(reconstructed.keepScreenAwake, isFalse);
     });
   });
 }

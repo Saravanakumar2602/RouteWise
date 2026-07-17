@@ -7,6 +7,10 @@ import '../widgets/route_timeline.dart';
 import '../widgets/add_location_dialog.dart';
 import '../widgets/google_map_widget.dart';
 import '../widgets/journey_progress_card.dart';
+import '../widgets/journey_settings_sheet.dart';
+import '../widgets/journey_status_card.dart';
+import '../widgets/arrival_bottom_sheet.dart';
+import '../models/journey_settings.dart';
 import '../services/navigation_service.dart';
 import '../utils/constants.dart';
 
@@ -179,6 +183,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 provider.clearStops();
               } else if (value == 'home') {
                 _showAddLocationDialog(context, isSettingHome: true);
+              } else if (value == 'settings') {
+                JourneySettingsSheet.show(context);
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
@@ -189,6 +195,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     Icon(Icons.home_outlined, size: 20),
                     SizedBox(width: 8),
                     Text('Edit Home Location'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    Icon(Icons.settings_outlined, size: 20),
+                    SizedBox(width: 8),
+                    Text('Journey Settings'),
                   ],
                 ),
               ),
@@ -209,6 +225,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
       body: Consumer<RouteProvider>(
         builder: (context, provider, child) {
+          if (provider.hasArrivedAtDestination) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              provider.dismissArrivalNotification();
+              ArrivalBottomSheet.show(context);
+            });
+          }
+
+          if (provider.locationTrackerError != null) {
+            final err = provider.locationTrackerError!;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              provider.clearLocationTrackerError();
+              _showTrackerErrorDialog(context, err);
+            });
+          }
+
           if (provider.isInitialized && !_homePromptShown && provider.home.id == 'unset_home') {
             _homePromptShown = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -830,6 +861,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             Positioned.fill(
               child: const GoogleMapWidget(),
             ),
+
+            // Journey Status Card overlay
+            Positioned(
+              top: 12,
+              right: 12,
+              width: 320,
+              child: const JourneyStatusCard(),
+            ),
             
             // Map Metadata Badge
             Positioned(
@@ -879,9 +918,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   children: [
                     _buildLegendItem(context, label: 'Home Base', color: AppColors.homeMarker),
                     const SizedBox(height: 4),
+                    _buildLegendItem(context, label: 'Active Destination', color: Colors.orange),
+                    const SizedBox(height: 4),
                     _buildLegendItem(context, label: 'Pending Stop', color: AppColors.primary),
                     const SizedBox(height: 4),
                     _buildLegendItem(context, label: 'Visited Stop', color: AppColors.visited),
+                    const SizedBox(height: 4),
+                    _buildLegendItem(context, label: 'Your Location', color: Colors.purpleAccent),
                   ],
                 ),
               ),
@@ -1004,6 +1047,60 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           optimizedRoute: activeRoute,
           activeStopId: activeStopId,
         ),
+      ),
+    );
+  }
+
+  void _showTrackerErrorDialog(BuildContext context, String errorCode) {
+    String title;
+    String message;
+    IconData icon;
+    Color color;
+
+    switch (errorCode) {
+      case 'GPS_DISABLED':
+        title = 'GPS Service Disabled';
+        message = 'Please enable location services in your system settings to support automatic arrival detection.';
+        icon = Icons.gps_off;
+        color = Colors.redAccent;
+        break;
+      case 'PERMISSION_DENIED':
+        title = 'Location Permission Denied';
+        message = 'Location access is required to track your progress and detect arrivals. Please grant permission.';
+        icon = Icons.location_off;
+        color = Colors.orangeAccent;
+        break;
+      case 'PERMISSION_PERMANENTLY_DENIED':
+        title = 'Location Permission Blocked';
+        message = 'Location permission is permanently denied. Please enable it in system settings to run tracking.';
+        icon = Icons.block;
+        color = Colors.red;
+        break;
+      case 'LOCATION_TIMEOUT':
+        title = 'GPS Signal Timeout';
+        message = 'Getting your GPS position is taking longer than usual. Please check your signal or move to an open space.';
+        icon = Icons.timer_off;
+        color = Colors.amber;
+        break;
+      default:
+        title = 'Location Tracking Error';
+        message = errorCode;
+        icon = Icons.error_outline;
+        color = Colors.redAccent;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(icon, color: color, size: 40),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }

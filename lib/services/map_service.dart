@@ -4,8 +4,18 @@ import '../models/location.dart';
 import 'maps_service.dart';
 
 class MapService {
-	static Set<Marker> buildMarkers(Location home, List<Location> stops, {String? activeStopId}) {
-		return MapsService.buildMarkers(home, stops, activeStopId: activeStopId);
+	static Set<Marker> buildMarkers(
+		Location home,
+		List<Location> stops, {
+		String? activeStopId,
+		LatLng? currentPosition,
+	}) {
+		return MapsService.buildMarkers(
+			home,
+			stops,
+			activeStopId: activeStopId,
+			currentPosition: currentPosition,
+		);
 	}
 
 	static Set<Polyline> buildRoutePolylines(Location home, List<Location> optimizedStops) {
