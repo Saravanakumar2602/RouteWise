@@ -8,12 +8,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:routewise/main.dart';
 import 'package:routewise/services/route_provider.dart';
 
 void main() {
   testWidgets('App loads smoke test', (WidgetTester tester) async {
+    // Mock load .env configuration for unit testing environment
+    dotenv.testLoad(fileInput: 'GOOGLE_MAPS_API_KEY=YOUR_API_KEY_HERE');
+
     // Build our app with the required provider and trigger a frame.
     await tester.pumpWidget(
       ChangeNotifierProvider(
@@ -22,16 +26,8 @@ void main() {
       ),
     );
 
-    // Verify that the home screen loads without throwing.
+    // Verify that the home screen loads and shows the RouteWise title.
     expect(find.byType(Scaffold), findsOneWidget);
-    expect(find.text('RouteWise'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('RouteWise'), findsOneWidget);
   });
 }

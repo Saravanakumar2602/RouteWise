@@ -1,13 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/location.dart';
 import '../models/place_suggestion.dart';
 
 class PlacesService {
-  static const String _apiKey = 'AIzaSyAJGUYUdhVOmp1DoDe640xRLCE7JjFZdMw';
+  static String get _apiKey =>
+      dotenv.env['GOOGLE_MAPS_API_KEY'] ?? 'YOUR_API_KEY_HERE';
   static const String _autocompleteUrl = 'https://maps.googleapis.com/maps/api/place/autocomplete/json';
   static const String _detailsUrl = 'https://maps.googleapis.com/maps/api/place/details/json';
 

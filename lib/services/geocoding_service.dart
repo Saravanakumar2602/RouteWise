@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../models/location.dart';
 
 class GeocodingService {
-  static const String _apiKey = 'AIzaSyAJGUYUdhVOmp1DoDe640xRLCE7JjFZdMw';
+  static String get _apiKey =>
+      dotenv.env['GOOGLE_MAPS_API_KEY'] ?? 'YOUR_API_KEY_HERE';
   static const String _reverseGeocodeUrl = 'https://maps.googleapis.com/maps/api/geocode/json';
 
   Future<Location?> reverseGeocode(double latitude, double longitude) async {

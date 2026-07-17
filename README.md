@@ -103,21 +103,20 @@ flutter run
 
 ---
 
-<<<<<<< HEAD
 ## 🗺️ Google Maps, Directions, & Places Configurations
-=======
-##  Future Google Maps & Geolocator Configuration
->>>>>>> 312417dc8b77dfadf80f87a8541deb85548c586b
 
 To activate maps rendering and location autocompletes, configure the Google Maps API Keys:
 
 ### 1. Client-Side API Key Setup
-The API key used by the services inside the application is configured at:
-* [DirectionsService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/directions_service.dart#L29)
-* [GeocodingService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/geocoding_service.dart#L7)
-* [PlacesService](file:///c:/Saravanakumar G/Projects/RouteWise/lib/services/places_service.dart#L10)
+The application loads the API key from a `.env` file at the root of the project directory.
 
-Make sure you replace these with your valid Google Maps Platform API Key (with Directions API, Geocoding API, and Places API enabled).
+Create a file named `.env` in the root of the project:
+```env
+GOOGLE_MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY_HERE
+```
+And replace `YOUR_GOOGLE_MAPS_API_KEY_HERE` with your valid Google Maps Platform API Key (with Directions API, Geocoding API, and Places API enabled).
+
+*Note: The `.env` file is registered as an asset in `pubspec.yaml` and is listed in `.gitignore` to keep your credentials secure from version control.*
 
 ### 2. Configure Android API Key
 Open [AndroidManifest.xml](file:///c:/Saravanakumar G/Projects/RouteWise/android/app/src/main/AndroidManifest.xml) and insert your Google Maps API Key within the `<application>` tag:

@@ -1,13 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/location.dart';
 
 class LocationService {
-  static const String _apiKey = 'AIzaSyAJGUYUdhVOmp1DoDe640xRLCE7JjFZdMw';
+  static String get _apiKey =>
+      dotenv.env['GOOGLE_MAPS_API_KEY'] ?? 'YOUR_API_KEY_HERE';
   static const String _geocodeUrl = 'https://maps.googleapis.com/maps/api/geocode/json';
 
   Future<bool> requestLocationPermission() async {
@@ -82,8 +84,8 @@ class LocationService {
       final response = await http.get(Uri.parse('https://ipapi.co/json/')).timeout(const Duration(seconds: 3));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final lat = data['latitude']?.toDouble();
-        final lon = data['longitude']?.toDouble();
+        final double? lat = (data['latitude'] as num?)?.toDouble();
+        final double? lon = (data['longitude'] as num?)?.toDouble();
         if (lat != null && lon != null) {
           if (kDebugMode) {
             debugPrint('[LocationService] Resolved IP Geolocation via ipapi.co: $lat, $lon');
@@ -113,8 +115,8 @@ class LocationService {
       final response = await http.get(Uri.parse('https://freeipapi.com/api/json')).timeout(const Duration(seconds: 3));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final lat = data['latitude']?.toDouble();
-        final lon = data['longitude']?.toDouble();
+        final double? lat = (data['latitude'] as num?)?.toDouble();
+        final double? lon = (data['longitude'] as num?)?.toDouble();
         if (lat != null && lon != null) {
           if (kDebugMode) {
             debugPrint('[LocationService] Resolved IP Geolocation via freeipapi.com: $lat, $lon');
