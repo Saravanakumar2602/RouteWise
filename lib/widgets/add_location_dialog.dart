@@ -212,12 +212,19 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
                   Container(
                     margin: const EdgeInsets.only(top: AppSpacing.sm),
                     constraints: const BoxConstraints(maxHeight: 180),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.borderLight),
-                      borderRadius: BorderRadius.circular(12),
+                    child: Material(
+                      type: MaterialType.canvas,
                       color: theme.cardColor,
-                    ),
-                    child: ListView.separated(
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: theme.brightness == Brightness.dark
+                              ? AppColors.borderDark
+                              : AppColors.borderLight,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: _suggestions.length,
                       itemBuilder: (context, index) {
@@ -240,6 +247,7 @@ class _AddLocationDialogState extends State<AddLocationDialog> {
                       separatorBuilder: (_, __) => const Divider(height: 1),
                     ),
                   ),
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
