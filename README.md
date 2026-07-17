@@ -20,7 +20,9 @@ RouteWise/
     ├── models/
     │   ├── location.dart        # Location data class representing home base & route stops
     │   ├── place_suggestion.dart# Suggestion entity for address autocomplete search
-    │   └── route_snapshot.dart  # Data class representing the state of the active route
+    │   ├── route_snapshot.dart  # Data class representing the state of the active route
+    │   ├── journey_state.dart   # Model representing active journey stops and progress tracking
+    │   └── journey_settings.dart # Model representing user-configurable radius, accuracy, and wake settings
     ├── screens/
     │   └── home_screen.dart     # Central dashboard layout containing the multi-tab interface
     ├── services/
@@ -28,6 +30,9 @@ RouteWise/
     │   ├── geocoding_service.dart  # Translates coordinate points to user-friendly addresses
     │   ├── js_util.dart            # JavaScript interop helper utilities for web platform
     │   ├── js_util_stub.dart       # VM stub fallback for JS-interop
+    │   ├── location_tracker_service.dart # Subscribes to Geolocator position streams with accuracy configs
+    │   ├── arrival_service.dart    # Evaluates live locations against stop arrival radii
+    │   ├── voice_guidance_service.dart # TTS speech synthesizer mapping stop names
     │   ├── local_storage_service.dart # Local storage boundary interface
     │   ├── local_storage_service_stub.dart # Platform stub for local persistence fallback
     │   ├── local_storage_service_web.dart  # Web local storage implementation layer
@@ -48,7 +53,11 @@ RouteWise/
         ├── google_map_widget.dart   # Native Google Maps view drawing route legs and markers
         ├── location_card.dart       # Reorderable widget to check off/delete route stops
         ├── route_map_painter.dart   # Custom Painter topological visualizer canvas
-        └── route_timeline.dart      # Vertically ordered route timeline stepper
+        ├── route_timeline.dart      # Vertically ordered route timeline stepper
+        ├── journey_progress_card.dart # Dashboard metrics header card
+        ├── journey_status_card.dart   # Floating live position status overlay card
+        ├── journey_settings_sheet.dart # Modal sheet configuring radius, voice, and wake locks
+        └── arrival_bottom_sheet.dart  # Confirmation bottom sheet displaying reached stops
 ```
 
 ---
@@ -60,17 +69,27 @@ RouteWise/
    - Utilizes a fast **Nearest Neighbor Heuristic** algorithm ($O(N^2)$) to compute high-efficiency route sequences instantly, keeping the UI highly responsive.
 2. **Google Maps Interactive Routing**:
    - Renders routes directly onto a native Google Map container.
-   - Marks positions clearly: **Home Base** (red/house icon), **Pending Stops** (blue markers), and **Visited Stops** (greyed-out indicators).
+   - Marks positions clearly: **Home Base** (red/house icon), **Active Destination** (orange marker), **Pending Stops** (blue markers), **Visited Stops** (greyed-out indicators), and **Your Live Position** (violet marker).
    - Generates route path polyline lines highlighting direction flow.
 3. **Flexible Sequencing**:
    - Supports manual drag-and-drop sequencing in the **Stops** panel via `ReorderableListView` or automated mathematical path recalculation via the **Optimize** engine.
 4. **Local Database Caching (Hive)**:
    - Integrates Hive storage caching for offline data persistence.
-   - Saves home location coordinates, designated destination lists, and routing metrics automatically.
+   - Saves settings, home location coordinates, designated destination lists, and routing metrics automatically.
 5. **Supabase Cloud Sync & Authentication Ready**:
    - Native integration with Supabase authentication (Sign Up, Sign In, Sign Out, session management).
    - Pre-configured schemas for pushing/pulling optimized paths directly from remote DB tables (`routes` and `stops`).
-6. **Dynamic Theme Controller**:
+6. **Start Journey & One-Click Navigation**:
+   - Real-time journey tracking dashboard panel showing progress percentages, stops traveled, and elapsed timers.
+   - Redirects to native system navigation apps (native Google Maps directions) or browser fallbacks instantly.
+   - Supports **Visited** (marking complete) and **Skip** (moving the stop to the end and recalculating optimized unvisited sequences starting from user's current GPS position) options.
+7. **Automatic Arrival Detection & Voice Alerts**:
+   - Live location tracking via Geolocator.
+   - Smart arrival detection bottom sheets showing reached targets when user enters a custom radius (default 50 meters).
+   - Vocal TTS announcements stating: *"You have arrived at <Stop Name>"*.
+8. **Journey Settings Dashboard**:
+   - Interactive M3 settings bottom sheet to configure: arrival radius bounds, Geolocator accuracy levels, voice guidance toggles, auto-centering maps, and display wake locks (`wakelock_plus`).
+9. **Dynamic Theme Controller**:
    - Modern Material 3 look-and-feel with a dark mode toggler that updates backgrounds, text colors, and shadows globally.
 
 ---
