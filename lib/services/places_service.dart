@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/location.dart';
 import '../models/place_suggestion.dart';
+import 'js_util.dart' as js;
 
 class PlacesService {
   static String get _apiKey =>
@@ -16,6 +17,26 @@ class PlacesService {
   Future<List<PlaceSuggestion>> autocomplete(String input) async {
     if (input.trim().isEmpty) {
       return [];
+    }
+
+    if (kIsWeb) {
+      try {
+        final jsPromise = js.callMethod<dynamic>(js.globalThis, 'routewise_autocomplete', [input]);
+        final jsonString = await js.promiseToFuture<String>(jsPromise);
+        final List<dynamic> list = jsonDecode(jsonString) as List<dynamic>;
+        return list.map((item) {
+          final map = item as Map<String, dynamic>;
+          return PlaceSuggestion(
+            placeId: map['placeId'] as String,
+            description: map['description'] as String,
+          );
+        }).toList();
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[PlacesService] Web autocomplete error: $e');
+        }
+        return [];
+      }
     }
 
     try {
@@ -53,6 +74,28 @@ class PlacesService {
   }
 
   Future<Location?> getPlaceDetails(String placeId) async {
+    if (kIsWeb) {
+      try {
+        final jsPromise = js.callMethod<dynamic>(js.globalThis, 'routewise_placeDetails', [placeId]);
+        final jsonString = await js.promiseToFuture<String>(jsPromise);
+        final data = jsonDecode(jsonString);
+        if (data == null) return null;
+        final map = data as Map<String, dynamic>;
+        return Location(
+          id: placeId,
+          placeId: placeId,
+          name: map['name'] as String,
+          latitude: (map['lat'] as num).toDouble(),
+          longitude: (map['lng'] as num).toDouble(),
+        );
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[PlacesService] Web placeDetails error: $e');
+        }
+        return null;
+      }
+    }
+
     try {
       final uri = Uri.parse(
         '$_detailsUrl?place_id=${Uri.encodeQueryComponent(placeId)}&fields=name,formatted_address,geometry&key=$_apiKey',

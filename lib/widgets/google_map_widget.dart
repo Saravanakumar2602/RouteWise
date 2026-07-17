@@ -51,10 +51,15 @@ class _GoogleMapWidgetState extends State<GoogleMapWidget> {
   Widget build(BuildContext context) {
     return Consumer<RouteProvider>(
       builder: (context, provider, child) {
-        final Location home = provider.home;
-        final List<Location> stops = provider.stops;
-
-        final markers = MapService.buildMarkers(home, stops);
+        final home = provider.home;
+        final stops = provider.stops;
+        final markers = MapService.buildMarkers(
+          home,
+          stops,
+          activeStopId: provider.journeyState.isJourneyActive && provider.journeyState.currentDestination != null
+              ? provider.journeyState.currentDestination!.id
+              : null,
+        );
         final polylines = provider.routePolylines;
         final bounds = MapService.computeBounds(home, stops);
 

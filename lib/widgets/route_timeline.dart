@@ -6,10 +6,12 @@ import '../utils/constants.dart';
 class RouteTimeline extends StatelessWidget {
   final Location home;
   final List<Location> optimizedRoute;
+  final String? activeStopId;
 
   const RouteTimeline({
     required this.home,
     required this.optimizedRoute,
+    this.activeStopId,
     super.key,
   });
 
@@ -105,7 +107,9 @@ class RouteTimeline extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: isHomeNode
                               ? AppColors.homeMarker
-                              : (node.visited ? AppColors.visited : AppColors.primary),
+                              : (node.visited
+                                  ? AppColors.visited
+                                  : (node.id == activeStopId ? AppColors.accent : AppColors.primary)),
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: Colors.white,
@@ -127,7 +131,7 @@ class RouteTimeline extends StatelessWidget {
                                     ? Icons.flag_rounded
                                     : node.visited
                                         ? Icons.check
-                                        : null,
+                                        : (node.id == activeStopId ? Icons.navigation : null),
                             color: Colors.white,
                             size: 16,
                           ),
@@ -136,7 +140,7 @@ class RouteTimeline extends StatelessWidget {
                     ),
                     
                     // Route index overlay for normal stops
-                    if (!isHomeNode && !node.visited)
+                    if (!isHomeNode && !node.visited && node.id != activeStopId)
                       Positioned(
                         top: 4,
                         child: SizedBox(
@@ -218,13 +222,14 @@ class RouteTimeline extends StatelessWidget {
                               ? 'Starting home base location'
                               : node.visited
                                   ? 'Visited stop'
-                                  : 'Pending visit',
+                                  : (node.id == activeStopId ? 'Active Destination 🧭' : 'Pending visit'),
                           style: TextStyle(
                             fontSize: 12,
                             color: node.visited
                                 ? AppColors.visited
-                                : Colors.grey[500],
+                                : (node.id == activeStopId ? AppColors.accent : Colors.grey[500]),
                             fontStyle: FontStyle.italic,
+                            fontWeight: node.id == activeStopId ? FontWeight.bold : null,
                           ),
                         ),
                       ],

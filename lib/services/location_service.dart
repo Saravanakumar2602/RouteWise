@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/location.dart';
+import 'js_util.dart' as js;
 
 class LocationService {
   static String get _apiKey =>
@@ -145,6 +146,29 @@ class LocationService {
   }
 
   Future<Location?> reverseGeocode(double latitude, double longitude) async {
+    if (kIsWeb) {
+      try {
+        final jsPromise = js.callMethod<dynamic>(js.globalThis, 'routewise_reverseGeocode', [latitude, longitude]);
+        final jsonString = await js.promiseToFuture<String>(jsPromise);
+        final data = jsonDecode(jsonString);
+        if (data == null) return null;
+        final map = data as Map<String, dynamic>;
+        final placeId = map['placeId'] as String?;
+        return Location(
+          id: placeId ?? 'home_${DateTime.now().millisecondsSinceEpoch}',
+          placeId: placeId,
+          name: map['name'] as String,
+          latitude: latitude,
+          longitude: longitude,
+        );
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[LocationService] Web reverseGeocode failed: $e');
+        }
+        return null;
+      }
+    }
+
     try {
       final uri = Uri.parse('$_geocodeUrl?latlng=$latitude,$longitude&language=en&key=$_apiKey');
       final response = await http.get(uri);

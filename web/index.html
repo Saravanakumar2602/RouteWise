@@ -71,6 +71,22 @@
         );
       });
     };
+    // Bridge: Reverse Geocode — returns a Promise resolving to a JSON string.
+    window.routewise_reverseGeocode = function(lat, lng) {
+      return new Promise(function(resolve) {
+        var geocoder = new google.maps.Geocoder();
+        geocoder.geocode({ location: { lat: lat, lng: lng } }, function(results, status) {
+          if (status !== 'OK' || !results || results.length === 0) {
+            resolve(JSON.stringify(null));
+            return;
+          }
+          resolve(JSON.stringify({
+            name: results[0].formatted_address,
+            placeId: results[0].place_id
+          }));
+        });
+      });
+    };
 
     window.routewise_getDirections = function(originLat, originLng, destLat, destLng) {
       return new Promise(function(resolve) {

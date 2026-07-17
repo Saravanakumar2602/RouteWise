@@ -6,10 +6,12 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/location.dart';
 import '../models/route_snapshot.dart';
+import '../models/journey_state.dart';
 import 'directions_service.dart';
 import 'location_service.dart';
 import 'maps_service.dart';
 import 'storage_service.dart';
+import 'journey_service.dart';
 
 class RouteProvider extends ChangeNotifier {
   RouteProvider()
@@ -42,6 +44,7 @@ class RouteProvider extends ChangeNotifier {
   String? _routeError;
   Set<Polyline> _routePolylines = {};
   List<RouteSegmentInfo> _routeSegmentInfo = [];
+  JourneyState _journeyState = const JourneyState();
 
   Location get home => _home;
   List<Location> get stops => List.unmodifiable(_stops);
@@ -52,6 +55,7 @@ class RouteProvider extends ChangeNotifier {
   bool get isInitialized => _initialized;
   String get routeApiStatus => _routeApiStatus;
   int get routePointCount => _routePointCount;
+  JourneyState get journeyState => _journeyState;
   String get routeSourceLabel {
     if (_routeError != null) return 'Directions API Failed';
     if (_usingDirections) return 'Directions API Active';
@@ -101,6 +105,13 @@ class RouteProvider extends ChangeNotifier {
     }
 
     _initialized = true;
+    
+    await JourneyService.initialize();
+    final savedJourney = await JourneyService.loadJourneyState();
+    if (savedJourney != null) {
+      _journeyState = savedJourney;
+    }
+
     notifyListeners();
 
     if (savedHome == null && savedRoute == null && _stops.isEmpty) {
@@ -231,7 +242,11 @@ class RouteProvider extends ChangeNotifier {
     _routeDistanceMeters = 0;
     _routeDurationSeconds = 0;
     _routeError = null;
-    await StorageService.clearRoute();
+    _journeyState = const JourneyState();
+    await Future.wait([
+      StorageService.clearRoute(),
+      JourneyService.clearJourneyState(),
+    ]);
     notifyListeners();
   }
 
@@ -250,6 +265,7 @@ class RouteProvider extends ChangeNotifier {
           routeDurationSeconds: _routeDurationSeconds,
         ),
       ),
+      JourneyService.saveJourneyState(_journeyState),
     ]);
   }
 
@@ -423,6 +439,147 @@ class RouteProvider extends ChangeNotifier {
   }
 
   double _degreesToRadians(double degrees) => degrees * pi / 180.0;
+
+  Future<void> startJourney() async {
+    if (_home.id == 'unset_home' || _stops.isEmpty || !_isOptimized) return;
+
+    // Reset visited flag on stops to make sure they are fresh
+    for (var i = 0; i < _stops.length; i++) {
+      _stops[i] = _stops[i].copyWith(visited: false);
+    }
+
+    _journeyState = JourneyState(
+      isJourneyActive: true,
+      currentStopIndex: 0,
+      currentDestination: _stops[0],
+      completedStops: const [],
+      remainingStops: List<Location>.from(_stops),
+      journeyStartTime: DateTime.now(),
+      totalDistance: 0.0,
+      estimatedRemainingDistance: _calculateRemainingDistance(0),
+    );
+
+    await _persistState();
+    notifyListeners();
+    await _refreshDirections();
+  }
+
+  Future<void> completeActiveStop() async {
+    if (!_journeyState.isJourneyActive) return;
+    
+    final currentIndex = _journeyState.currentStopIndex;
+    if (currentIndex < 0 || currentIndex >= _stops.length) return;
+
+    // Mark current stop as visited
+    final completedStop = _stops[currentIndex].copyWith(visited: true);
+    _stops[currentIndex] = completedStop;
+
+    final newCompletedStops = List<Location>.from(_journeyState.completedStops)..add(completedStop);
+    final newRemainingStops = List<Location>.from(_journeyState.remainingStops)..removeAt(0);
+
+    // Calculate distance traveled in this step
+    final prevLocation = currentIndex == 0 ? _home : _stops[currentIndex - 1];
+    final distanceStep = _distanceBetween(
+      prevLocation.latitude,
+      prevLocation.longitude,
+      completedStop.latitude,
+      completedStop.longitude,
+    );
+
+    final newTotalDistance = _journeyState.totalDistance + distanceStep;
+    final nextIndex = currentIndex + 1;
+
+    if (nextIndex < _stops.length) {
+      _journeyState = _journeyState.copyWith(
+        currentStopIndex: nextIndex,
+        currentDestination: _stops[nextIndex],
+        completedStops: newCompletedStops,
+        remainingStops: newRemainingStops,
+        totalDistance: newTotalDistance,
+        estimatedRemainingDistance: _calculateRemainingDistance(nextIndex),
+      );
+    } else {
+      // All stops completed! Now destination is back home.
+      _journeyState = _journeyState.copyWith(
+        currentStopIndex: nextIndex,
+        currentDestination: _home,
+        completedStops: newCompletedStops,
+        remainingStops: newRemainingStops,
+        totalDistance: newTotalDistance,
+        estimatedRemainingDistance: _distanceBetween(
+          completedStop.latitude,
+          completedStop.longitude,
+          _home.latitude,
+          _home.longitude,
+        ),
+      );
+    }
+
+    await _persistState();
+    notifyListeners();
+    await _refreshDirections();
+  }
+
+  Future<void> skipActiveStop() async {
+    if (!_journeyState.isJourneyActive || _stops.isEmpty) return;
+
+    final currentIndex = _journeyState.currentStopIndex;
+    if (currentIndex < 0 || currentIndex >= _stops.length) return;
+
+    final skippedStop = _stops[currentIndex];
+    final remainingStopsList = _stops.sublist(currentIndex);
+    
+    remainingStopsList.remove(skippedStop);
+    remainingStopsList.add(skippedStop);
+    
+    final startLocation = currentIndex == 0 ? _home : _stops[currentIndex - 1];
+    final reoptimizedRemaining = _optimizeRoute(startLocation, remainingStopsList);
+    
+    _stops.removeRange(currentIndex, _stops.length);
+    _stops.addAll(reoptimizedRemaining);
+    
+    _journeyState = _journeyState.copyWith(
+      currentDestination: _stops[currentIndex],
+      remainingStops: List<Location>.from(_stops.sublist(currentIndex)),
+      estimatedRemainingDistance: _calculateRemainingDistance(currentIndex),
+    );
+    
+    await _persistState();
+    notifyListeners();
+    await _refreshDirections();
+  }
+
+  Future<void> cancelJourney() async {
+    _journeyState = const JourneyState();
+    for (var i = 0; i < _stops.length; i++) {
+      _stops[i] = _stops[i].copyWith(visited: false);
+    }
+    await _persistState();
+    notifyListeners();
+    await _refreshDirections();
+  }
+
+  double _calculateRemainingDistance(int fromStopIndex) {
+    if (fromStopIndex < 0 || fromStopIndex >= _stops.length) return 0.0;
+    double dist = 0.0;
+    var current = _stops[fromStopIndex];
+    for (var i = fromStopIndex + 1; i < _stops.length; i++) {
+      dist += _distanceBetween(
+        current.latitude,
+        current.longitude,
+        _stops[i].latitude,
+        _stops[i].longitude,
+      );
+      current = _stops[i];
+    }
+    dist += _distanceBetween(
+      current.latitude,
+      current.longitude,
+      _home.latitude,
+      _home.longitude,
+    );
+    return dist;
+  }
 }
 
 class RouteSegmentInfo {

@@ -5,6 +5,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:flutter/foundation.dart';
+import 'js_util.dart' as js;
 import '../models/location.dart';
 
 class DirectionsResponse {
@@ -38,6 +40,56 @@ class DirectionsService {
     final cacheKey =
         '${origin.latitude},${origin.longitude}->${destination.latitude},${destination.longitude}';
     if (_cache.containsKey(cacheKey)) return _cache[cacheKey]!;
+
+    if (kIsWeb) {
+      try {
+        final jsPromise = js.callMethod<dynamic>(js.globalThis, 'routewise_getDirections', [
+          origin.latitude,
+          origin.longitude,
+          destination.latitude,
+          destination.longitude,
+        ]);
+        final jsonString = await js.promiseToFuture<String>(jsPromise);
+        final map = jsonDecode(jsonString) as Map<String, dynamic>;
+        
+        DirectionsResponse result;
+        if (map['success'] as bool? ?? false) {
+          final pointsList = (map['points'] as List<dynamic>)
+              .map((p) => LatLng((p[0] as num).toDouble(), (p[1] as num).toDouble()))
+              .toList();
+          result = DirectionsResponse(
+            success: true,
+            distanceMeters: (map['distanceMeters'] as num).toInt(),
+            durationSeconds: (map['durationSeconds'] as num).toInt(),
+            points: pointsList,
+            apiStatus: 'OK',
+          );
+        } else {
+          result = DirectionsResponse(
+            success: false,
+            distanceMeters: 0,
+            durationSeconds: 0,
+            points: [],
+            apiStatus: map['status'] as String? ?? 'ERROR',
+          );
+        }
+        
+        _cache[cacheKey] = result;
+        return result;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[DirectionsService] Web directions error: $e');
+        }
+        return DirectionsResponse(
+          success: false,
+          distanceMeters: 0,
+          durationSeconds: 0,
+          points: [],
+          apiStatus: 'ERROR',
+          errorMessage: e.toString(),
+        );
+      }
+    }
 
     final result = await _restRequest(origin, destination);
     _cache[cacheKey] = result;

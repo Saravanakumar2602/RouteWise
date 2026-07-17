@@ -28,6 +28,9 @@ dependencies:
   # Supabase
   supabase_flutter: ^2.16.0
 
+  # URL Launcher for maps navigation
+  url_launcher: ^6.2.0
+
   # Env configurations
   flutter_dotenv: ^5.2.1
 

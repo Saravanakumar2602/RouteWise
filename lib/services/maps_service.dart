@@ -4,25 +4,35 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/location.dart';
 
 class MapsService {
-  static Set<Marker> buildMarkers(Location home, List<Location> stops) {
+  static Set<Marker> buildMarkers(Location home, List<Location> stops, {String? activeStopId}) {
     final markers = <Marker>{};
 
     markers.add(
       Marker(
         markerId: const MarkerId('home'),
         position: LatLng(home.latitude, home.longitude),
-        infoWindow: InfoWindow(title: home.name, snippet: 'Home'),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+        infoWindow: InfoWindow(title: home.name, snippet: 'Home Base'),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
       ),
     );
 
     for (final stop in stops) {
-      final hue = stop.visited ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueOrange;
+      double hue;
+      String titleSuffix = '';
+      if (stop.visited) {
+        hue = BitmapDescriptor.hueGreen;
+      } else if (stop.id == activeStopId) {
+        hue = BitmapDescriptor.hueOrange;
+        titleSuffix = ' (Active Stop)';
+      } else {
+        hue = BitmapDescriptor.hueBlue;
+      }
+
       markers.add(
         Marker(
           markerId: MarkerId(stop.id),
           position: LatLng(stop.latitude, stop.longitude),
-          infoWindow: InfoWindow(title: stop.name),
+          infoWindow: InfoWindow(title: '${stop.name}$titleSuffix'),
           icon: BitmapDescriptor.defaultMarkerWithHue(hue),
         ),
       );
