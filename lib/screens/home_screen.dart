@@ -146,6 +146,92 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
+  void _showHomeOptionsDialog(BuildContext context) {
+    final provider = Provider.of<RouteProvider>(context, listen: false);
+    final home = provider.home;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.home, color: AppColors.homeMarker),
+            SizedBox(width: 8),
+            Text('Home Base Location'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (home.id != 'unset_home') ...[
+              Text(
+                'Current Address:',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                home.name,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+              ),
+              const Divider(height: 24),
+            ],
+            ListTile(
+              leading: const Icon(Icons.gps_fixed, color: AppColors.primary),
+              title: const Text('Use Current Location'),
+              subtitle: const Text('Locate using GPS device', style: TextStyle(fontSize: 11)),
+              onTap: () async {
+                Navigator.of(dialogContext).pop();
+                
+                showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (context) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+
+                final success = await provider.setHomeToCurrentLocation();
+                
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                  ScaffoldMessenger.of(context).clearSnackBars();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(success ? 'Home updated from current location.' : 'Unable to get current location.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit, color: AppColors.primary),
+              title: const Text('Change Home Address'),
+              subtitle: const Text('Search for a new location', style: TextStyle(fontSize: 11)),
+              onTap: () {
+                Navigator.of(dialogContext).pop();
+                _showAddLocationDialog(context, isSettingHome: true);
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -153,10 +239,56 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
     return Scaffold(
       appBar: AppBar(
-        title: Image.asset(
-          isDark ? 'assets/logo/logo_wordmark_dark.jpg' : 'assets/logo/logo_wordmark.png',
-          height: 32,
-          fit: BoxFit.contain,
+        title: Consumer<RouteProvider>(
+          builder: (context, provider, child) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                isDark ? 'assets/logo/logo_wordmark_dark.jpg' : 'assets/logo/logo_wordmark.png',
+                height: 26,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _showHomeOptionsDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (isDark ? Colors.white10 : Colors.black.withOpacity(0.05)),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: (isDark ? Colors.white24 : Colors.black12),
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.home, color: AppColors.homeMarker, size: 12),
+                      const SizedBox(width: 4),
+                      Text(
+                        provider.home.id == 'unset_home' 
+                            ? 'Set Home' 
+                            : provider.home.name.split(',')[0],
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(width: 1),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 12,
+                        color: isDark ? Colors.white54 : Colors.black54,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           // Theme Toggle
@@ -288,298 +420,235 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 )
                               ],
                             ),
-                        child: Column(
-                          children: [
-                            // Home Base indicator row
-                            Row(
+                            child: Stack(
                               children: [
-                                const Icon(Icons.home, color: AppColors.homeMarker, size: 18),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Home: ${home.name}',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    TextButton.icon(
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      icon: const Icon(Icons.gps_fixed, size: 14, color: AppColors.primary),
-                                      label: const Text('Use Current', style: TextStyle(fontSize: 12, color: AppColors.primary)),
-                                      onPressed: () async {
-                                        // Show loading indicator
-                                        showDialog<void>(
-                                          context: context,
-                                          barrierDismissible: false,
-                                          builder: (context) => const Center(
-                                            child: CircularProgressIndicator(),
-                                          ),
-                                        );
-
-                                        final provider = Provider.of<RouteProvider>(context, listen: false);
-                                        final success = await provider.setHomeToCurrentLocation();
-                                        
-                                        if (mounted) {
-                                          Navigator.of(context).pop(); // Close loading indicator
-                                          ScaffoldMessenger.of(context).clearSnackBars();
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text(success ? 'Home updated from current location.' : 'Unable to get current location.'),
-                                              behavior: SnackBarBehavior.floating,
-                                            ),
-                                          );
-                                        }
-                                      },
-                                    ),
-                                    TextButton.icon(
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      icon: const Icon(Icons.edit, size: 14, color: AppColors.primary),
-                                      label: const Text('Change', style: TextStyle(fontSize: 12, color: AppColors.primary)),
-                                      onPressed: () => _showAddLocationDialog(context, isSettingHome: true),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      icon: const Icon(Icons.keyboard_arrow_up, size: 20),
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                      tooltip: 'Collapse Dashboard',
-                                      onPressed: () => setState(() => _isTopPanelExpanded = false),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const Divider(height: AppSpacing.md),
-
-                            // Metrics layout
-                            Column(
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                                  children: [
-                                    _buildMetric(
-                                      context,
-                                      title: 'STOPS',
-                                      value: '${activeRoute.length}',
-                                      icon: Icons.location_on_outlined,
-                                      color: AppColors.secondary,
-                                    ),
-                                    _buildMetric(
-                                      context,
-                                      title: 'TOTAL DISTANCE',
-                                      value: '${totalDistance.toStringAsFixed(1)} km',
-                                      icon: Icons.directions_car_outlined,
-                                      color: AppColors.primary,
-                                    ),
-                                    _buildMetric(
-                                      context,
-                                      title: 'TRAVEL TIME',
-                                      value: totalTime != null ? _formatDuration(totalTime) : _formatEstTime(totalDistance),
-                                      icon: Icons.speed_outlined,
-                                      color: AppColors.accent,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                const Divider(height: AppSpacing.md, thickness: 0.5),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                                  children: [
-                                    _buildMetric(
-                                      context,
-                                      title: 'GOING DISTANCE (UP)',
-                                      value: '${goingDistance.toStringAsFixed(1)} km',
-                                      icon: Icons.arrow_upward_rounded,
-                                      color: AppColors.secondary,
-                                    ),
-                                    _buildMetric(
-                                      context,
-                                      title: 'RETURN DISTANCE (DOWN)',
-                                      value: '${returnDistance.toStringAsFixed(1)} km',
-                                      icon: Icons.arrow_downward_rounded,
-                                      color: AppColors.accent,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-
-                            // Optimization button/banner
-                            if (activeRoute.isNotEmpty) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              if (!isOptimized)
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
-                                    ),
-                                  ).copyWith(
-                                    elevation: WidgetStateProperty.all(0),
-                                  ),
-                                  icon: const SizedBox.shrink(),
-                                  label: Ink(
-                                    decoration: BoxDecoration(
-                                      gradient: AppColors.primaryGradient,
-                                      borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
-                                    ),
-                                    child: Container(
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(vertical: 12),
-                                      child: const Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.sm),
+                                  child: Column(
+                                    children: [
+                                      // Metrics layout
+                                      Column(
                                         children: [
-                                          Icon(Icons.auto_awesome, color: Colors.white),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'Optimize Route Sequence',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                            ),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                            children: [
+                                              _buildMetric(
+                                                context,
+                                                title: 'STOPS',
+                                                value: '${activeRoute.length}',
+                                                icon: Icons.location_on_outlined,
+                                                color: AppColors.secondary,
+                                              ),
+                                              _buildMetric(
+                                                context,
+                                                title: 'TOTAL DISTANCE',
+                                                value: '${totalDistance.toStringAsFixed(1)} km',
+                                                icon: Icons.directions_car_outlined,
+                                                color: AppColors.primary,
+                                              ),
+                                              _buildMetric(
+                                                context,
+                                                title: 'TRAVEL TIME',
+                                                value: totalTime != null ? _formatDuration(totalTime) : _formatEstTime(totalDistance),
+                                                icon: Icons.speed_outlined,
+                                                color: AppColors.accent,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: AppSpacing.sm),
+                                          const Divider(height: AppSpacing.md, thickness: 0.5),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                            children: [
+                                              _buildMetric(
+                                                context,
+                                                title: 'GOING DISTANCE (UP)',
+                                                value: '${goingDistance.toStringAsFixed(1)} km',
+                                                icon: Icons.arrow_upward_rounded,
+                                                color: AppColors.secondary,
+                                              ),
+                                              _buildMetric(
+                                                context,
+                                                title: 'RETURN DISTANCE (DOWN)',
+                                                value: '${returnDistance.toStringAsFixed(1)} km',
+                                                icon: Icons.arrow_downward_rounded,
+                                                color: AppColors.accent,
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    provider.optimizeRoute();
-                                    ScaffoldMessenger.of(context).clearSnackBars();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Route optimized! Home-to-Home route created.'),
-                                        behavior: SnackBarBehavior.floating,
-                                        backgroundColor: AppColors.visited,
-                                      ),
-                                    );
-                                  },
-                                )
-                              else ...[
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.verified, color: AppColors.visited, size: 16),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Sequence Optimized (Shortest Loop)',
-                                      style: theme.textTheme.bodyMedium?.copyWith(
-                                        color: AppColors.visited,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
-                                    ),
-                                  ).copyWith(
-                                    elevation: WidgetStateProperty.all(0),
-                                  ),
-                                  icon: const SizedBox.shrink(),
-                                  label: Ink(
-                                    decoration: BoxDecoration(
-                                      gradient: const LinearGradient(
-                                        colors: [Color(0xFF10B981), Color(0xFF059669)],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                      ),
-                                      borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
-                                    ),
-                                    child: Container(
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(vertical: 12),
-                                      child: const Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.play_circle_fill, color: Colors.white),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'Start Journey',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
+
+                                      // Optimization button/banner
+                                      if (activeRoute.isNotEmpty) ...[
+                                        const SizedBox(height: AppSpacing.md),
+                                        if (!isOptimized)
+                                          ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.transparent,
+                                              padding: EdgeInsets.zero,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
+                                              ),
+                                            ).copyWith(
+                                              elevation: WidgetStateProperty.all(0),
                                             ),
+                                            icon: const SizedBox.shrink(),
+                                            label: Ink(
+                                              decoration: BoxDecoration(
+                                                gradient: AppColors.primaryGradient,
+                                                borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
+                                              ),
+                                              child: Container(
+                                                alignment: Alignment.center,
+                                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                                child: const Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(Icons.auto_awesome, color: Colors.white),
+                                                    SizedBox(width: 8),
+                                                    Text(
+                                                      'Optimize Route Sequence',
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 15,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            onPressed: () {
+                                              provider.optimizeRoute();
+                                              ScaffoldMessenger.of(context).clearSnackBars();
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('Route optimized! Home-to-Home route created.'),
+                                                  behavior: SnackBarBehavior.floating,
+                                                  backgroundColor: AppColors.visited,
+                                                ),
+                                              );
+                                            },
+                                          )
+                                        else ...[
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              const Icon(Icons.verified, color: AppColors.visited, size: 16),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'Sequence Optimized (Shortest Loop)',
+                                                style: theme.textTheme.bodyMedium?.copyWith(
+                                                  color: AppColors.visited,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: AppSpacing.sm),
+                                          ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.transparent,
+                                              padding: EdgeInsets.zero,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
+                                              ),
+                                            ).copyWith(
+                                              elevation: WidgetStateProperty.all(0),
+                                            ),
+                                            icon: const SizedBox.shrink(),
+                                            label: Ink(
+                                              decoration: BoxDecoration(
+                                                gradient: const LinearGradient(
+                                                  colors: [Color(0xFF10B981), Color(0xFF059669)],
+                                                  begin: Alignment.topLeft,
+                                                  end: Alignment.bottomRight,
+                                                ),
+                                                borderRadius: BorderRadius.circular(AppSpacing.buttonRadius),
+                                              ),
+                                              child: Container(
+                                                alignment: Alignment.center,
+                                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                                child: const Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(Icons.play_circle_fill, color: Colors.white),
+                                                    SizedBox(width: 8),
+                                                    Text(
+                                                      'Start Journey',
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 15,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            onPressed: (home.id != 'unset_home' && activeRoute.isNotEmpty)
+                                                ? () => provider.startJourney()
+                                                : null,
                                           ),
                                         ],
-                                      ),
-                                    ),
+                                      ],
+                                    ],
                                   ),
-                                  onPressed: (home.id != 'unset_home' && activeRoute.isNotEmpty)
-                                      ? () => provider.startJourney()
-                                      : null,
+                                ),
+                                Positioned(
+                                  top: -4,
+                                  right: -4,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.keyboard_arrow_up, size: 20),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    tooltip: 'Collapse Dashboard',
+                                    onPressed: () => setState(() => _isTopPanelExpanded = false),
+                                  ),
                                 ),
                               ],
-                            ],
-                            ],
-                          ),
-                        )
-                      : Card(
-                          elevation: 2,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
                             ),
-                          ),
-                          child: Container(
-                            decoration: BoxDecoration(
+                          )
+                        : Card(
+                            elevation: 2,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
-                              color: isDark ? AppColors.surfaceDark : Colors.white,
+                              side: BorderSide(
+                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                              ),
                             ),
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.alt_route_rounded, size: 18, color: AppColors.primary),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Home: ${home.name.split(',')[0]}',
-                                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: isDark ? AppColors.surfaceDark : Colors.white,
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.alt_route_rounded, size: 18, color: AppColors.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${activeRoute.length} stops • ${totalDistance.toStringAsFixed(1)} km (Go: ${goingDistance.toStringAsFixed(1)} km, Ret: ${returnDistance.toStringAsFixed(1)} km)',
+                                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${activeRoute.length} stops • ${totalDistance.toStringAsFixed(1)} km',
-                                  style: theme.textTheme.bodyMedium?.copyWith(color: Colors.grey),
-                                ),
-                                const SizedBox(width: 12),
-                                IconButton(
-                                  icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  tooltip: 'Expand Dashboard',
-                                  onPressed: () => setState(() => _isTopPanelExpanded = true),
-                                ),
-                              ],
+                                  const SizedBox(width: 12),
+                                  IconButton(
+                                    icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    tooltip: 'Expand Dashboard',
+                                    onPressed: () => setState(() => _isTopPanelExpanded = true),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
               ),
 
               // TabBar Navigation
@@ -931,7 +1000,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
         clipBehavior: Clip.hardEdge,
-            child: Stack(
+        child: Stack(
           children: [
             // Google Maps Visualizer
             Positioned.fill(
@@ -946,7 +1015,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               child: const JourneyStatusCard(),
             ),
             
-            // Legend Trigger Button
+            // Legend Trigger Button (Permanently visible at top-left)
             Positioned(
               top: 12,
               left: 12,
