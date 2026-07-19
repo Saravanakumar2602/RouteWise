@@ -7,6 +7,8 @@ class RouteSnapshot {
   final String? routeApiStatus;
   final int routePointCount;
   final int routeDistanceMeters;
+  final int goingDistanceMeters;
+  final int returnDistanceMeters;
   final int routeDurationSeconds;
 
   const RouteSnapshot({
@@ -16,6 +18,8 @@ class RouteSnapshot {
     this.routeApiStatus,
     this.routePointCount = 0,
     this.routeDistanceMeters = 0,
+    this.goingDistanceMeters = 0,
+    this.returnDistanceMeters = 0,
     this.routeDurationSeconds = 0,
   });
 
@@ -27,6 +31,8 @@ class RouteSnapshot {
       'routeApiStatus': routeApiStatus,
       'routePointCount': routePointCount,
       'routeDistanceMeters': routeDistanceMeters,
+      'goingDistanceMeters': goingDistanceMeters,
+      'returnDistanceMeters': returnDistanceMeters,
       'routeDurationSeconds': routeDurationSeconds,
     };
   }
@@ -44,6 +50,8 @@ class RouteSnapshot {
       routeApiStatus: map['routeApiStatus'] as String?,
       routePointCount: (map['routePointCount'] as num?)?.toInt() ?? 0,
       routeDistanceMeters: (map['routeDistanceMeters'] as num?)?.toInt() ?? 0,
+      goingDistanceMeters: (map['goingDistanceMeters'] as num?)?.toInt() ?? 0,
+      returnDistanceMeters: (map['returnDistanceMeters'] as num?)?.toInt() ?? 0,
       routeDurationSeconds: (map['routeDurationSeconds'] as num?)?.toInt() ?? 0,
     );
   }

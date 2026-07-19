@@ -46,13 +46,15 @@ class RouteProvider extends ChangeNotifier {
   Location _home = _fallbackHome;
   final List<Location> _stops = [];
   bool _isOptimized = false;
-  bool _isDarkMode = true;
+  bool _isDarkMode = false;
   bool _isRouting = false;
   bool _usingDirections = false;
   bool _initialized = false;
   String _routeApiStatus = 'UNKNOWN';
   int _routePointCount = 0;
   int _routeDistanceMeters = 0;
+  int _goingDistanceMeters = 0;
+  int _returnDistanceMeters = 0;
   int _routeDurationSeconds = 0;
   String? _routeError;
   Set<Polyline> _routePolylines = {};
@@ -95,6 +97,40 @@ class RouteProvider extends ChangeNotifier {
   }
 
   double get routeDistanceKm => _routeDistanceMeters / 1000.0;
+
+  double get goingDistanceKm {
+    if (_stops.isEmpty) return 0.0;
+    if (_usingDirections) {
+      return _goingDistanceMeters / 1000.0;
+    }
+    var totalDistance = 0.0;
+    var current = _home;
+    for (final stop in _stops) {
+      totalDistance += _distanceBetween(
+        current.latitude,
+        current.longitude,
+        stop.latitude,
+        stop.longitude,
+      );
+      current = stop;
+    }
+    return totalDistance;
+  }
+
+  double get returnDistanceKm {
+    if (_stops.isEmpty) return 0.0;
+    if (_usingDirections) {
+      return _returnDistanceMeters / 1000.0;
+    }
+    final lastStop = _stops.last;
+    return _distanceBetween(
+      lastStop.latitude,
+      lastStop.longitude,
+      _home.latitude,
+      _home.longitude,
+    );
+  }
+
   Duration get routeDuration => Duration(seconds: _routeDurationSeconds);
   String? get routeError => _routeError;
   Set<Polyline> get routePolylines => Set.unmodifiable(_routePolylines);
@@ -132,6 +168,8 @@ class RouteProvider extends ChangeNotifier {
       _routeApiStatus = savedRoute.routeApiStatus ?? 'UNKNOWN';
       _routePointCount = savedRoute.routePointCount;
       _routeDistanceMeters = savedRoute.routeDistanceMeters;
+      _goingDistanceMeters = savedRoute.goingDistanceMeters;
+      _returnDistanceMeters = savedRoute.returnDistanceMeters;
       _routeDurationSeconds = savedRoute.routeDurationSeconds;
     }
 
@@ -281,6 +319,8 @@ class RouteProvider extends ChangeNotifier {
     _routePolylines = {};
     _routeSegmentInfo = [];
     _routeDistanceMeters = 0;
+    _goingDistanceMeters = 0;
+    _returnDistanceMeters = 0;
     _routeDurationSeconds = 0;
     _routeError = null;
     _journeyState = const JourneyState();
@@ -303,6 +343,8 @@ class RouteProvider extends ChangeNotifier {
           routeApiStatus: _routeApiStatus,
           routePointCount: _routePointCount,
           routeDistanceMeters: _routeDistanceMeters,
+          goingDistanceMeters: _goingDistanceMeters,
+          returnDistanceMeters: _returnDistanceMeters,
           routeDurationSeconds: _routeDurationSeconds,
         ),
       ),
@@ -318,6 +360,8 @@ class RouteProvider extends ChangeNotifier {
       _routePolylines = {};
       _routeSegmentInfo = [];
       _routeDistanceMeters = 0;
+      _goingDistanceMeters = 0;
+      _returnDistanceMeters = 0;
       _routeDurationSeconds = 0;
       _routeError = null;
       await _persistState();
@@ -335,6 +379,8 @@ class RouteProvider extends ChangeNotifier {
       final newPolylines = <Polyline>[];
       final newSegmentInfo = <RouteSegmentInfo>[];
       var totalDistance = 0;
+      var goingDistance = 0;
+      var returnDistance = 0;
       var totalDuration = 0;
       var totalPointCount = 0;
 
@@ -352,6 +398,12 @@ class RouteProvider extends ChangeNotifier {
         totalDistance += directions.distanceMeters;
         totalDuration += directions.durationSeconds;
         totalPointCount += directions.points.length;
+
+        if (i == segmentPoints.length - 2) {
+          returnDistance = directions.distanceMeters;
+        } else {
+          goingDistance += directions.distanceMeters;
+        }
 
         final polyline = Polyline(
           polylineId: PolylineId('segment_$i'),
@@ -376,6 +428,8 @@ class RouteProvider extends ChangeNotifier {
         _routePolylines = newPolylines.toSet();
         _routeSegmentInfo = newSegmentInfo;
         _routeDistanceMeters = totalDistance;
+        _goingDistanceMeters = goingDistance;
+        _returnDistanceMeters = returnDistance;
         _routeDurationSeconds = totalDuration;
         _routePointCount = totalPointCount;
         _routeApiStatus = 'OK';
@@ -384,6 +438,8 @@ class RouteProvider extends ChangeNotifier {
         _routePolylines = {};
         _routeSegmentInfo = [];
         _routePointCount = 0;
+        _goingDistanceMeters = 0;
+        _returnDistanceMeters = 0;
       }
 
       await _persistState();
@@ -579,7 +635,6 @@ class RouteProvider extends ChangeNotifier {
     final remainingStopsList = _stops.sublist(currentIndex);
     
     remainingStopsList.remove(skippedStop);
-    remainingStopsList.add(skippedStop);
     
     final startLocation = _currentPosition != null
         ? Location(
@@ -591,6 +646,7 @@ class RouteProvider extends ChangeNotifier {
         : (currentIndex == 0 ? _home : _stops[currentIndex - 1]);
         
     final reoptimizedRemaining = _optimizeRoute(startLocation, remainingStopsList);
+    reoptimizedRemaining.add(skippedStop);
     
     _stops.removeRange(currentIndex, _stops.length);
     _stops.addAll(reoptimizedRemaining);

@@ -7,7 +7,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../services/map_service.dart';
 import '../services/route_provider.dart';
-import '../models/location.dart';
 
 class GoogleMapWidget extends StatefulWidget {
   const GoogleMapWidget({super.key});
@@ -106,27 +105,9 @@ class _GoogleMapWidgetState extends State<GoogleMapWidget> {
                 ),
               },
             ),
-            if (stops.isNotEmpty)
-              Positioned(
-                top: 16,
-                left: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: provider.routeError != null
-                        ? Colors.red.withOpacity(0.85)
-                        : Colors.black.withOpacity(0.75),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    provider.routeSourceLabel,
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
             if (provider.routeError != null)
               Positioned(
-                top: 60,
+                top: 16,
                 left: 16,
                 right: 16,
                 child: Container(
@@ -142,43 +123,6 @@ class _GoogleMapWidgetState extends State<GoogleMapWidget> {
                   ),
                 ),
               ),
-            Positioned(
-              bottom: 16,
-              left: 16,
-              child: Container(
-                width: 260,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.75),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Route Source: ${provider.routeSourceLabel}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Text('Polyline Point Count: ${provider.routePointCount}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    const SizedBox(height: 4),
-                    Text('Directions Status: ${provider.routeApiStatus}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    if (provider.routeGeometryWarning) ...[
-                      const SizedBox(height: 6),
-                      Text('WARNING: Route is not using road geometry', style: TextStyle(color: Colors.redAccent.shade100, fontSize: 11, fontWeight: FontWeight.bold)),
-                    ],
-                    if (provider.routeSegmentInfo.isNotEmpty) ...[
-                      const Divider(color: Colors.white24, height: 16),
-                      const Text('Segment details:', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      for (final segment in provider.routeSegmentInfo)
-                        Text(
-                          'S${segment.segmentIndex}: ${segment.pointCount} pts, src=${segment.sourceType}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 10),
-                        ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
             if (provider.isRouting)
               Positioned(
                 top: 16,
