@@ -1,6 +1,6 @@
 # RouteWise - Smart Route Optimization
 
-![RouteWise Banner](banner.png)
+![RouteWise Banner](assets/info.png)
 
 RouteWise is a premium, modern route optimization and planning application built using **Flutter & Dart**. Designed to solve the classic Traveling Salesperson Problem (TSP), RouteWise helps logistics, delivery, and travel enthusiasts visit multiple locations in the most mathematically efficient order and return home safely.
 
