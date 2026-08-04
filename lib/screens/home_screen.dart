@@ -291,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
         title: Image.asset(
-          isDark ? 'assets/logo/logo_wordmark_dark.jpg' : 'assets/logo/logo_wordmark.png',
+          isDark ? 'assets/logo/logo_wordmark_dark.png' : 'assets/logo/logo_wordmark.png',
           height: 26,
           fit: BoxFit.contain,
         ),
