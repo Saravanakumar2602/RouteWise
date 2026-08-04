@@ -238,18 +238,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       appBar: AppBar(
-        title: Consumer<RouteProvider>(
-          builder: (context, provider, child) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                isDark ? 'assets/logo/logo_wordmark_dark.jpg' : 'assets/logo/logo_wordmark.png',
-                height: 26,
-                fit: BoxFit.contain,
-              ),
-              const SizedBox(width: 8),
-              InkWell(
+        centerTitle: true,
+        leadingWidth: 120,
+        leading: Consumer<RouteProvider>(
+          builder: (context, provider, child) => Center(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8.0),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(20),
                 onTap: () => _showHomeOptionsDialog(context),
                 child: Container(
@@ -267,14 +264,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     children: [
                       const Icon(Icons.home, color: AppColors.homeMarker, size: 12),
                       const SizedBox(width: 4),
-                      Text(
-                        provider.home.id == 'unset_home' 
-                            ? 'Set Home' 
-                            : provider.home.name.split(',')[0],
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white70 : Colors.black87,
+                      Flexible(
+                        child: Text(
+                          provider.home.id == 'unset_home' 
+                              ? 'Set Home' 
+                              : provider.home.name.split(',')[0],
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 1),
@@ -287,8 +287,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                 ),
               ),
-            ],
+            ),
           ),
+        ),
+        title: Image.asset(
+          isDark ? 'assets/logo/logo_wordmark_dark.jpg' : 'assets/logo/logo_wordmark.png',
+          height: 26,
+          fit: BoxFit.contain,
         ),
         actions: [
           // Theme Toggle
